@@ -1,4 +1,5 @@
 KLEIDERSTUDIO
+Version 1.1.0
 
 LOKAL STARTEN
 Den ganzen Ordner entpacken und index.html in einem aktuellen Desktop-Browser
@@ -43,6 +44,23 @@ Sicherungen der Versionen 1 bis 4 sind weiterhin lesbar. Alte Pullover werden
 dabei in die neue Zwischenschicht einsortiert, auch in gespeicherten Looks.
 Vor einem Import kannst du die bisherigen Daten aus dem Bestätigungsdialog
 herunterladen.
+
+APP-UPDATES
+Unter „Profile & Daten“ siehst du die installierte Version. „Nach Updates
+suchen“ prüft online, ob die veröffentlichte App aktualisiert wurde. Sobald
+die Dateien geladen sind, zeigt „App-Updates“ die verfügbare Version an.
+„Update laden“ wendet den Download an und lädt die App neu.
+
+KLEIDUNG AUS EXCEL IMPORTIEREN
+Öffne „Schrank“ und wähle „Excel importieren“. Die .xlsx-Vorlage enthält
+das leere Eingabeblatt „Kleidung“, Beispiele und die zulässigen Angaben.
+In Zeile 1 brauchst du Name, Kategorie, Schnitt und Grundfarbe. Jede
+weitere befüllte Zeile steht für ein Kleidungsstück. Grundfarbe akzeptiert
+Farbnamen aus der App oder Hex-Farben wie #6B344C. Weitere Spalten sind
+optional, etwa Stil, Passform, Muster, Sohlenfarbe und Wetterschutz.
+Die Vorschau listet neue Teile, Duplikate und Zeilenfehler. Erst „Teile
+übernehmen“ ergänzt den Schrank des aktiven Profils. Doppelte und
+fehlerhafte Zeilen überspringt die App. Die Datei bleibt auf deinem Gerät.
 
 SCHICHTEN UND ACCESSOIRES
 Wähle ein Hemd unter „Oberteile“, einen Pullover unter „Pullover“ und eine
@@ -118,10 +136,12 @@ steuert die virtuelle Anprobe und den Maßvergleich. reference-image.js
 prüft und verkleinert lokale Bilder. photo-recognition.js wertet Kleidungsfotos
 mit photo-weights.js aus. photo-store.js verwaltet die Fotovorschauen in der
 Browser-Datenbank. Modellherkunft und MIT-Lizenzen stehen in
-LICENSE-FOTOERKENNUNG.txt. app.js steuert
+LICENSE-FOTOERKENNUNG.txt. excel-import.js liest Excel-Tabellen mit der
+lokal eingebundenen SheetJS Community Edition 0.20.3. Ihre Apache-2.0-Lizenz
+liegt unter vendor/LICENSE-SHEETJS.txt. app.js steuert
 Ansichten, Interaktionen, Speicherung und Import/Export. manifest.webmanifest
 und sw.js machen die gehostete Version installierbar und offline nutzbar.
-Erhöhe nach einer Änderung an den App-Dateien die Cache-Version in sw.js
-und ergänze neue App-Dateien in assets. Geöffnete Tabs zeigen danach
+Erhöhe nach einer Änderung an App-Dateien die Version in release.js
+und ergänze neue App-Dateien in assets in sw.js. Geöffnete Tabs zeigen danach
 „Update laden“ an. Aus älteren Versionen ohne Update-Knopf wechselst du,
 indem du alle App-Tabs schließt und Kleiderstudio online erneut öffnest.

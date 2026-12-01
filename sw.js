@@ -1,10 +1,13 @@
 "use strict";
 
+importScripts("./release.js");
+
 const cachePrefix = "kleiderstudio:" + self.registration.scope + ":";
-const cacheName = cachePrefix + "16";
+const cacheName = cachePrefix + AppRelease.version;
 const assets = [
-  "./index.html", "./style.css", "./weather.js", "./data.js", "./look-planner.js", "./drawing.js", "./reference-image.js",
+  "./index.html", "./style.css", "./release.js", "./weather.js", "./data.js", "./look-planner.js", "./drawing.js", "./reference-image.js",
   "./photo-store.js", "./photo-weights.js", "./photo-recognition.js", "./fitting.js", "./app.js",
+  "./vendor/xlsx-0.20.3.mini.min.js", "./excel-import.js", "./kleiderstudio-excel-vorlage.xlsx",
   "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png"
 ].map((file) => new URL(file, self.registration.scope).href);
 const index = assets[0];
@@ -25,6 +28,7 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("message", (event) => {
   if (event.data?.type === "ACTIVATE_UPDATE") event.waitUntil(self.skipWaiting());
+  if (event.data?.type === "APP_VERSION") event.ports[0]?.postMessage(AppRelease.version);
 });
 
 self.addEventListener("fetch", (event) => {

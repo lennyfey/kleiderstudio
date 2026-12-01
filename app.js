@@ -32,6 +32,8 @@
     palette: "M12 3a9 9 0 1 0 0 18h1.2c2 0 2.4-1.6 1.5-2.8-.7-1 .1-2.2 1.4-2.2H18c1.9 0 3-1.4 3-3 0-5.5-4.2-10-9-10Zm-4 7h.01M10 6.5h.01M15 7h.01M17 11h.01",
     download: "M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4",
     upload: "M12 15V3m-4 4 4-4 4 4M4 16v4h16v-4",
+    sheet: "M5 3h10l4 4v14H5zM14 3v5h5M8 11h8v7H8zm0 3.5h8M12 11v7",
+    update: "M20 6v5h-5m5 0a8 8 0 1 0-1.6 6.7",
     camera: "M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
     lock: "M5 10h14v10H5zM8 10V7a4 4 0 1 1 8 0v3m-4 4v2",
     device: "M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm3 17h2",
@@ -61,7 +63,12 @@
   let editorOrigin;
   let editorBusy = false;
   let installPrompt;
+  let updateRegistration;
   let workerUpdate;
+  let availableVersion = "";
+  let pageNeedsReload = false;
+  let checkingUpdate = false;
+  let updateFeedback = "";
   let reloadingForUpdate = false;
   let importSequence = 0;
   let visibleProfileId;
@@ -485,16 +492,21 @@
     return () => document.querySelector('[data-action="' + action + '"][data-id="' + id + '"]');
   }
 
-  function openEditor({ title, fields, submit = "Speichern", danger = false, photoMode = false, summary = false, run }) {
+  function openEditor({ title, fields, submit = "Speichern", danger = false, photoMode = false, summary = false,
+    excelMode = false, keepPosition = false, trigger, run }) {
     editor = run;
     const replacing = dialog.open;
     if (!replacing) {
-      const opener = document.activeElement;
-      editorOrigin = { opener, page, action: opener?.dataset.action, id: opener?.dataset.id };
+      const opener = trigger || document.activeElement;
+      editorOrigin = { opener, page, action: opener?.dataset.action, id: opener?.dataset.id,
+        scrollTop: keepPosition ? window.scrollY : null, openerTop: keepPosition ? opener?.getBoundingClientRect().top : null };
     }
     dialog.classList.toggle("photo-mode", photoMode);
     dialog.classList.toggle("summary-mode", summary);
+    dialog.classList.toggle("excel-mode", excelMode);
     $("editor-title").textContent = title;
+    const focusTitle = summary || keepPosition;
+    $("editor-title").toggleAttribute("autofocus", focusTitle);
     $("editor-fields").oninput = null;
     $("editor-fields").onchange = null;
     releasePreviews($("editor-fields"));
@@ -508,8 +520,11 @@
     $("editor-error").hidden = true;
     if (!replacing) dialog.showModal();
     dialog.scrollTop = 0;
-    const focus = summary ? $("editor-title") : dialog.querySelector("[data-first]") || dialog.querySelector('[data-action="close-dialog"]');
+    const focus = focusTitle ? $("editor-title") : dialog.querySelector("[data-first]") || dialog.querySelector('[data-action="close-dialog"]');
     focus.focus({ preventScroll: true });
+    if (!replacing && editorOrigin.scrollTop !== null && window.scrollY !== editorOrigin.scrollTop) {
+      window.scrollTo({ top: editorOrigin.scrollTop, behavior: "instant" });
+    }
   }
 
   function confirm(title, body, submit, change, message, options = {}) {
@@ -645,6 +660,8 @@
     openEditor({
       title: photoResult ? "Fotovorschlag prüfen" : item ? "Kleidungsstück bearbeiten" : "Teil hinzufügen",
       photoMode: Boolean(photoResult),
+      keepPosition: Boolean(item) && page === "schrank",
+      trigger: item ? focusAction("edit-item", item.id)() : null,
       submit: photoResult ? "Teil speichern" : "Speichern",
       fields: (photoResult ? photoReview(photoResult) + name : drawnPreview) + '<div class="fields-pair">' +
         field("Kategorie", select("category", categoryNames, initialCategory)) +
@@ -734,6 +751,107 @@
     $("editor-fields").oninput = preview;
     $("editor-fields").onchange = preview;
     preview();
+  }
+
+  function excelFileControls(label) {
+    return '<div class="excel-actions"><button type="button" class="button subtle" data-action="pick-excel" data-first>' +
+      icon("upload") + esc(label) + '</button><a class="button" href="./kleiderstudio-excel-vorlage.xlsx" download>' +
+      icon("download") + 'Excel-Vorlage</a></div><input id="excel-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>' +
+      '<p id="excel-file-status" class="excel-note" role="status" hidden></p>';
+  }
+
+  function excelEditor() {
+    const profile = current();
+    openEditor({
+      title: "Excel importieren", submit: null, excelMode: true,
+      fields: '<p>Für <strong>' + esc(profile.name) + '</strong> wird je befüllter Zeile ein Teil hinzugefügt.</p>' +
+        '<p class="excel-note">In die erste Zeile gehören Name, Kategorie, Schnitt und Grundfarbe. Die Vorlage enthält Beispiele und weitere Spalten.</p>' +
+        excelFileControls(".xlsx-Datei auswählen")
+    });
+    watchExcelFile(profile.id);
+  }
+
+  function watchExcelFile(profileId) {
+    const input = $("excel-file");
+    const choose = dialog.querySelector('[data-action="pick-excel"]');
+    input.addEventListener("change", async () => {
+      const [file] = input.files;
+      input.value = "";
+      if (!file) return;
+      const active = () => input.isConnected && dialog.open && current().id === profileId;
+      choose.disabled = true;
+      $("editor-submit").disabled = true;
+      $("excel-file-status").classList.remove("form-error");
+      showText("excel-file-status", "Excel-Datei wird gelesen …");
+      try {
+        if (!/\.xlsx$/i.test(file.name)) throw new Error("Wähle eine Excel-Datei im Format .xlsx.");
+        if (file.size > ExcelInventory.maxBytes) throw new Error("Die Excel-Datei darf höchstens 5 MB groß sein.");
+        const buffer = await file.arrayBuffer();
+        if (active()) excelReview(ExcelInventory.read(buffer), file.name, profileId);
+      } catch (error) {
+        if (active()) {
+          $("excel-file-status").classList.add("form-error");
+          showText("excel-file-status", error.message);
+        }
+      } finally {
+        if (active()) {
+          choose.disabled = false;
+          $("editor-submit").disabled = false;
+        }
+      }
+    });
+  }
+
+  function excelReview(source, fileName, profileId) {
+    const profile = current();
+    const preview = ExcelInventory.preview(source.records, profile.items);
+    const count = preview.items.length;
+    const available = W.MAX_ITEMS - profile.items.length;
+    const overCapacity = count > available;
+    const list = (items) => '<ul class="excel-preview-list" role="list">' + items.map((item) =>
+      '<li><strong>' + esc(item.name) + '</strong><small>' +
+      esc(W.slots[item.category].short + " · " + W.slots[item.category].cuts[item.cut] + " · " + W.itemColor(item).name) +
+      '</small></li>').join("") + '</ul>';
+    const skipped = [
+      preview.duplicates ? countLabel(preview.duplicates, "Duplikat", "Duplikate") : "",
+      preview.issues.length ? countLabel(preview.issues.length, "fehlerhafte Zeile", "fehlerhafte Zeilen") : ""
+    ].filter(Boolean);
+    openEditor({
+      title: "Excel-Import prüfen", excelMode: true,
+      submit: count && !overCapacity ? countLabel(count, "Teil übernehmen", "Teile übernehmen") : null,
+      fields: '<p><strong>' + esc(countLabel(count, "neues Teil", "neue Teile") + " für " + profile.name) + '</strong></p>' +
+        '<p class="excel-note">' + esc(fileName + " · " + source.sheetName) + '</p>' +
+        (skipped.length ? '<p class="excel-note">' + esc(skipped.join(" und ") +
+          (preview.duplicates + preview.issues.length === 1 ? " wird" : " werden") + " übersprungen.") + '</p>' : "") +
+        (overCapacity ? '<p class="form-error">' + esc("Im Schrank ist noch Platz für " + countLabel(available, "Teil", "Teile") +
+          ". Wähle eine Datei mit weniger neuen Teilen.") + '</p>' : "") +
+        (count ? list(preview.items.slice(0, 5)) : "") +
+        (count > 5 ? '<details class="excel-details"><summary>' + esc(countLabel(count - 5, "weiteres Teil", "weitere Teile")) +
+          '</summary>' + list(preview.items.slice(5)) + '</details>' : "") +
+        (preview.issues.length ? '<details class="excel-details"' + (preview.issues.length < 4 ? " open" : "") +
+          '><summary>Zeilenfehler ansehen</summary><ul>' + preview.issues.map((message) => "<li>" + esc(message) + "</li>").join("") +
+          '</ul></details>' : "") +
+        excelFileControls("Andere Datei auswählen"),
+      async run() {
+        if (!count || overCapacity || current().id !== profileId) return "Öffne den Import erneut für das gewünschte Profil.";
+        const error = await commit((draft) => {
+          const target = current(draft);
+          if (target.id !== profileId || target.items.length + count > W.MAX_ITEMS)
+            throw new Error("Der Kleiderschrank hat sich geändert. Prüfe den Import erneut.");
+          const checked = ExcelInventory.preview(source.records, target.items);
+          if (checked.items.length !== count) throw new Error("Der Kleiderschrank hat sich geändert. Prüfe den Import erneut.");
+          target.items.push(...checked.items.map((item) => ({ id: W.newId(), ...item })));
+        });
+        if (!error) {
+          $("catalog-search").value = "";
+          $("catalog-category").value = "all";
+          render();
+          announce(countLabel(count, "Teil hinzugefügt.", "Teile hinzugefügt."));
+        }
+        return error;
+      }
+    });
+    watchExcelFile(profileId);
   }
 
   function profileEditor(person) {
@@ -1014,17 +1132,93 @@
     $("offline-status").textContent = message;
   }
 
+  function renderUpdates() {
+    const waiting = workerUpdate?.state === "installed";
+    const ready = waiting || pageNeedsReload;
+    const buttonText = waiting ? "Update laden" : pageNeedsReload ? "Neu laden" : "Nach Updates suchen";
+    const message = waiting
+      ? availableVersion ? "Version " + availableVersion + " steht zum Laden bereit." : "Ein Update für Kleiderstudio ist bereit."
+      : pageNeedsReload ? "Kleiderstudio wurde aktualisiert. Lade diesen Tab neu." : "";
+    $("update-banner").hidden = !ready;
+    $("update-message").textContent = reloadingForUpdate ? "Update wird angewendet …" : message;
+    $("update-banner-button").textContent = buttonText;
+    $("update-banner-button").disabled = checkingUpdate || reloadingForUpdate;
+    $("update-control").textContent = buttonText;
+    $("update-control").disabled = (!updateRegistration && !ready) || checkingUpdate || reloadingForUpdate;
+    showText("update-status", reloadingForUpdate ? "Update wird angewendet …" :
+      checkingUpdate ? "Suche nach Updates …" : message || updateFeedback);
+  }
+
   function showUpdate(worker) {
+    if (worker && worker === workerUpdate) return renderUpdates();
     workerUpdate = worker;
-    $("update-banner").hidden = false;
-    $("update-message").textContent = worker ? "Ein Update für Kleiderstudio ist bereit." : "Kleiderstudio wurde aktualisiert. Lade diesen Tab neu.";
-    document.querySelector('[data-action="update-app"]').textContent = worker ? "Update laden" : "Neu laden";
+    availableVersion = "";
+    pageNeedsReload = !worker;
+    renderUpdates();
+    if (!worker) return;
+    const channel = new MessageChannel();
+    const timeout = setTimeout(() => channel.port1.close(), 1500);
+    channel.port1.onmessage = ({ data }) => {
+      clearTimeout(timeout);
+      channel.port1.close();
+      if (workerUpdate !== worker || typeof data !== "string" || !/^\d+\.\d+\.\d+$/.test(data)) return;
+      availableVersion = data;
+      renderUpdates();
+    };
+    try { worker.postMessage({ type: "APP_VERSION" }, [channel.port2]); }
+    catch {
+      clearTimeout(timeout);
+      channel.port1.close();
+    }
+  }
+
+  function waitForInstall(worker) {
+    return new Promise((resolve) => {
+      const finish = (completed) => {
+        clearTimeout(timeout);
+        worker.removeEventListener("statechange", changed);
+        resolve(completed);
+      };
+      const changed = () => {
+        if (worker.state !== "installing" && worker.state !== "parsed") finish(worker.state !== "redundant");
+      };
+      const timeout = setTimeout(() => finish(false), 18000);
+      worker.addEventListener("statechange", changed);
+      changed();
+    });
+  }
+
+  async function checkForUpdates() {
+    if (!updateRegistration || checkingUpdate) return;
+    checkingUpdate = true;
+    renderUpdates();
+    try {
+      await updateRegistration.update();
+      const installing = updateRegistration.installing;
+      const installed = !installing || await waitForInstall(installing);
+      if (updateRegistration.waiting) showUpdate(updateRegistration.waiting);
+      else if (!pageNeedsReload) updateFeedback = installed ? "Du hast die aktuelle Version." : "Das Update konnte noch nicht geladen werden.";
+    } catch {
+      updateFeedback = navigator.onLine
+        ? "Der Server für App-Updates ist gerade nicht erreichbar."
+        : "Verbinde dich mit dem Internet, um nach Updates zu suchen.";
+    } finally {
+      checkingUpdate = false;
+      renderUpdates();
+    }
   }
 
   function enableOffline() {
-    if (location.protocol === "file:") return;
+    $("app-version").textContent = AppRelease.version;
+    if (location.protocol === "file:") {
+      updateFeedback = "App-Updates sind in der veröffentlichten Online-Version verfügbar.";
+      renderUpdates();
+      return;
+    }
     if (!window.isSecureContext || !("serviceWorker" in navigator)) {
       offlineText = "Für den Offline-Modus braucht die App eine HTTPS-Adresse oder localhost.";
+      updateFeedback = "App-Updates brauchen einen Browser mit Offline-Unterstützung und eine HTTPS-Adresse.";
+      renderUpdates();
       return;
     }
     const service = navigator.serviceWorker;
@@ -1040,7 +1234,9 @@
       hadController = Boolean(service.controller);
     });
     service.register("./sw.js", { updateViaCache: "none" }).then((registration) => {
+      updateRegistration = registration;
       if (registration.waiting) showUpdate(registration.waiting);
+      else renderUpdates();
       function watchInstall() {
         const worker = registration.installing;
         if (!worker) return;
@@ -1055,6 +1251,8 @@
     }).then(reportReady).catch(() => {
       if (service.controller) reportReady();
       else reportOffline(offlineFailure);
+      updateFeedback = "Die Update-Prüfung konnte nicht eingerichtet werden. Öffne die App erneut mit Internetverbindung.";
+      renderUpdates();
     });
     window.addEventListener("beforeinstallprompt", (event) => {
       event.preventDefault();
@@ -1064,17 +1262,26 @@
     window.addEventListener("appinstalled", () => { $("install-button").hidden = true; });
   }
 
-  function applyAppUpdate(button) {
-    if (saving) return announce("Warte, bis deine Änderung gespeichert ist.");
-    if (!workerUpdate || workerUpdate.state === "redundant") return location.reload();
+  async function applyAppUpdate() {
+    if (reloadingForUpdate || checkingUpdate) return;
+    if (saving || dialog.open) return announce("Schließe die Bearbeitung vor dem Aktualisieren.");
+    if (pageNeedsReload) return location.reload();
+    const worker = updateRegistration?.waiting || workerUpdate;
+    if (worker?.state !== "installed") return checkForUpdates();
     reloadingForUpdate = true;
-    button.disabled = true;
-    workerUpdate.postMessage({ type: "ACTIVATE_UPDATE" });
-    setTimeout(() => {
+    renderUpdates();
+    try { worker.postMessage({ type: "ACTIVATE_UPDATE" }); }
+    catch {
       reloadingForUpdate = false;
-      button.disabled = false;
-      if (workerUpdate?.state === "activated") showUpdate(null);
-      else announce("Das Update konnte noch nicht aktiviert werden. Versuche es erneut.");
+      updateFeedback = "Das Update konnte nicht angewendet werden. Versuche es erneut.";
+      renderUpdates();
+      return;
+    }
+    setTimeout(() => {
+      if (worker.state === "activated") return location.reload();
+      reloadingForUpdate = false;
+      renderUpdates();
+      announce("Das Update konnte noch nicht angewendet werden. Versuche es erneut.");
     }, 8000);
   }
 
@@ -1135,8 +1342,19 @@
     if (origin?.page !== page) return;
     const opener = origin.opener?.isConnected ? origin.opener
       : origin.action && origin.id ? focusAction(origin.action, origin.id)() : null;
-    if (opener && !opener.disabled && !opener.closest("[hidden]")) opener.focus({ preventScroll: true });
+    const visibleOpener = opener && !opener.disabled && !opener.closest("[hidden]") ? opener : null;
+    if (visibleOpener) visibleOpener.focus({ preventScroll: true });
     else focusHeading("title-" + page);
+    if (origin.scrollTop !== null) {
+      const restore = () => {
+        if (page !== origin.page || dialog.open) return;
+        const desired = visibleOpener?.isConnected && origin.openerTop != null
+          ? window.scrollY + visibleOpener.getBoundingClientRect().top - origin.openerTop : origin.scrollTop;
+        if (Math.abs(window.scrollY - desired) > 0.5) window.scrollTo({ top: desired, behavior: "instant" });
+      };
+      restore();
+      requestAnimationFrame(restore);
+    }
   });
   window.addEventListener("hashchange", () => {
     importSequence += 1;
@@ -1240,6 +1458,8 @@
       case "new-item": itemEditor(); break;
       case "new-photo": photoEditor(); break;
       case "pick-photo": $("garment-file")?.click(); break;
+      case "excel-import": excelEditor(); break;
+      case "pick-excel": $("excel-file")?.click(); break;
       case "add-examples": {
         const index = state.profiles.findIndex((entry) => entry.id === profile.id);
         const samples = W.defaults().profiles[index].items.filter((entry) => group(entry.category) === category);
@@ -1299,7 +1519,7 @@
         if (storageMode === "damaged" && lastRaw !== null) download(lastRaw, "kleiderstudio-browserdaten", "text/plain", ".txt");
         break;
       case "import": $("import-file").click(); break;
-      case "update-app": applyAppUpdate(button); break;
+      case "update-app": await applyAppUpdate(); break;
       case "install":
         if (installPrompt) {
           const invitation = installPrompt;

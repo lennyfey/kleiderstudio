@@ -187,7 +187,7 @@ body:has(.mobile-preview:not([hidden])) .toast { bottom: calc(54px + max(12px, e
 .site-footer { margin: 19px auto 0; padding: 0 10px 17px; color: var(--muted); display: flex; justify-content: center; align-items: center; gap: 7px; font-size: .75rem; }
 .site-footer svg { width: 14px; height: 14px; }
 .footer-divider { width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
-dialog { border: 1px solid var(--line); border-radius: 17px; width: min(470px, calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: 16px; color: var(--ink); box-shadow: 0 15px 80px #152d2440; }
+dialog { position: fixed; inset: 0; margin: auto; height: fit-content; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 17px; width: min(470px, calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: 16px; color: var(--ink); box-shadow: 0 15px 80px #152d2440; }
 dialog::backdrop { background: #15291db0; }
 .modal-heading, .modal-actions { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
 .modal-heading { margin-bottom: 12px; }
@@ -206,7 +206,20 @@ dialog::backdrop { background: #15291db0; }
 .editor-preview, .avatar-editor { display: grid; grid-template-columns: minmax(85px, .7fr) minmax(0, 1.3fr); gap: 10px; align-items: center; }
 .editor-preview canvas { display: block; width: 100%; height: auto; max-height: 95px; object-fit: contain; border-radius: 10px; background: #edf3e8; }
 .photo-mode { width: min(520px, calc(100% - 24px)); }
-.photo-mode .modal-actions, .summary-mode .modal-actions { position: sticky; bottom: -16px; margin: 12px -16px -16px; padding: 10px 16px; background: var(--white); border-top: 1px solid var(--line); }
+.photo-mode .modal-actions, .summary-mode .modal-actions, .excel-mode .modal-actions { position: sticky; bottom: -16px; margin: 12px -16px -16px; padding: 10px 16px; background: var(--white); border-top: 1px solid var(--line); }
+.excel-mode { width: min(520px, calc(100% - 24px)); }
+.excel-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.excel-actions .button { text-align: center; }
+.excel-note { color: var(--muted); font-size: .875rem; }
+.excel-preview-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.excel-preview-list li { padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+.excel-preview-list strong { display: block; font-size: .9rem; }
+.excel-preview-list small { color: var(--muted); font-size: .8125rem; }
+.excel-details { color: var(--muted); font-size: .875rem; }
+.excel-details summary { cursor: pointer; min-height: 44px; padding: 10px 0; color: var(--deep); font-weight: 650; }
+.excel-details ol { padding-left: 22px; margin: 0; overflow-wrap: anywhere; }
+.excel-details li + li { margin-top: 6px; }
+.update-status { min-height: 1.4em; }
 .summary-context { color: var(--deep); font-size: .9375rem; font-weight: 700; }
 .summary-weather { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: .875rem; }
 .summary-weather svg { width: 17px; height: 17px; flex: none; }

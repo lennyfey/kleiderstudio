@@ -10,8 +10,11 @@
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./style.css">
+  <script src="./release.js" defer></script>
   <script src="./weather.js" defer></script>
   <script src="./data.js" defer></script>
+  <script src="./vendor/xlsx-0.20.3.mini.min.js" defer></script>
+  <script src="./excel-import.js" defer></script>
   <script src="./look-planner.js" defer></script>
   <script src="./drawing.js" defer></script>
   <script src="./reference-image.js" defer></script>
@@ -42,7 +45,7 @@
     <div id="storage-warning" class="banner" role="alert" hidden></div>
     <div id="update-banner" class="banner update-banner" hidden>
       <span id="update-message" role="status">Ein Update für Kleiderstudio ist verfügbar.</span>
-      <button type="button" class="button subtle" data-action="update-app">Update laden</button>
+      <button type="button" class="button subtle" id="update-banner-button" data-action="update-app">Update laden</button>
     </div>
     <section class="view" id="view-studio" aria-labelledby="title-studio">
       <div class="page-intro">
@@ -116,6 +119,7 @@
         <div><h1 id="title-schrank">Dein Kleiderschrank<span>.</span></h1><p id="catalog-caption"></p></div>
         <div class="intro-actions" data-profile-area>
           <div class="capture-actions">
+            <button type="button" class="button" data-action="excel-import"><span data-icon="sheet"></span>Excel importieren</button>
             <button class="button subtle" type="button" data-action="new-photo"><span data-icon="camera"></span>Aus Foto</button>
             <button class="button primary" type="button" data-action="new-item"><span data-icon="plus"></span>Teil hinzufügen</button>
           </div>
@@ -213,6 +217,13 @@
           <p id="import-feedback" role="status" hidden></p>
         </section>
         <section class="panel info-card"><span class="info-icon" data-icon="device"></span><h2>Offline und Startbildschirm</h2><p id="offline-status" role="status"></p><p>Öffne die HTTPS-Adresse auf dem Handy und wähle im Browser „App installieren“ oder „Zum Home-Bildschirm“, sofern der Browser diese Option anbietet.</p><button type="button" class="button" id="install-button" data-action="install" hidden>App installieren</button></section>
+        <section class="panel info-card">
+          <span class="info-icon" data-icon="update"></span>
+          <h2>App-Updates</h2>
+          <p>Installierte Version <strong id="app-version"></strong></p>
+          <button type="button" class="button" id="update-control" data-action="update-app" disabled>Nach Updates suchen</button>
+          <p id="update-status" class="update-status" role="status"></p>
+        </section>
       </div>
     </section>
   </main>
