@@ -16,6 +16,7 @@
     reset: "M4 11a8 8 0 1 1 1.6 6M4 5v6h6",
     plus: "M12 5v14M5 12h14",
     shirt: "M8 4l-5 3-1 5 4 2 1-2v8h10v-8l1 2 4-2-1-5-5-3c-.7 2-2 3-4 3S8.7 6 8 4Z",
+    dress: "M8 3h2l2 5 2-5h2l1 5-2 4 5 8c-5 2-11 2-16 0l5-8-2-4 1-5Zm1 9h6",
     pants: "M6 3h12l2 18h-6l-2-11-2 11H4L6 3Zm-.3 4h12.6M12 7v3",
     layers: "m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5m-18 4 9 5 9-5",
     shoe: "M3 18v-5l2-1 2-5 5 5 2 1 5 1.5c1.1.3 2 1.3 2 2.5v1H3Zm0 0v2h18v-2m-9-6-1 2m3-1-1 2",
@@ -28,6 +29,8 @@
     search: "M15.5 10a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0Zm-1.6 3.9L20 20",
     check: "m5 12 4 4L19 6",
     edit: "m5 15 10-10 4 4L9 19l-5 1 1-5Zm8-8 4 4",
+    copy: "M8 8h12v12H8zM16 8V4H4v12h4",
+    star: "m12 3 2.7 5.6 6.2.9-4.5 4.4 1.1 6.2-5.5-2.9-5.5 2.9 1.1-6.2-4.5-4.4 6.2-.9L12 3Z",
     trash: "M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7",
     palette: "M12 3a9 9 0 1 0 0 18h1.2c2 0 2.4-1.6 1.5-2.8-.7-1 .1-2.2 1.4-2.2H18c1.9 0 3-1.4 3-3 0-5.5-4.2-10-9-10Zm-4 7h.01M10 6.5h.01M15 7h.01M17 11h.01",
     download: "M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4",
@@ -50,6 +53,7 @@
   const studioCategories = Object.fromEntries(W.mainKeys.map((key) => [key, W.slots[key]]));
   studioCategories.accessories = { name: "Accessoires", icon: "bag" };
   const colorNames = Object.fromEntries(Object.entries(W.colors).map(([key, value]) => [key, value.name]));
+  const dateLabel = new Intl.DateTimeFormat("de", { dateStyle: "short" });
 
   let state = W.defaults();
   let lastRaw = null;
@@ -235,7 +239,7 @@
     const worn = W.outfit(profile);
     const equipped = Object.values(worn).filter(Boolean);
     const accessoryCount = W.accessoryKeys.filter((key) => worn[key]).length;
-    $("figure-caption").textContent = (equipped.length - accessoryCount) + " von " + W.mainKeys.length + " Kleidungsplätzen" +
+    $("figure-caption").textContent = countLabel(equipped.length - accessoryCount, "Kleidungsstück", "Kleidungsstücke") +
       (accessoryCount ? " · " + countLabel(accessoryCount, "Accessoire", "Accessoires") : "");
     $("avatar").setAttribute("aria-label", "Figur für " + profile.name + ". " +
       (equipped.length ? "Sie trägt " + equipped.map((item) => item.name).join(", ") + "." : "Sie trägt Unterwäsche und Socken."));
@@ -275,10 +279,12 @@
     $("undo-outfit").hidden = !outfitUndo.has(profile.id);
     $("studio-categories").innerHTML = Object.entries(studioCategories).map(([key, entry]) => '<button type="button" data-action="category" data-id="' + key +
       '" aria-pressed="' + (key === category) + '">' + icon(entry.icon) + entry.name + "</button>").join("");
-    $("target-style").value = profile.style;
+    for (const control of $("target-style").querySelectorAll("input")) control.checked = profile.targetStyles.includes(control.value);
+    $("target-style-label").textContent = profile.targetStyles.length > 1 ? profile.targetStyles.length + " Stile" :
+      W.styleNames(profile.targetStyles) || "Alle Stile";
     $("match-only").checked = profile.matchOnly;
     renderStudioItems(profile, worn);
-    const tip = W.outfitTip(worn, profile.style);
+    const tip = W.outfitTip(worn, profile.targetStyles);
     $("style-tip").innerHTML = '<span class="tip-icon">' + icon("sparkles") + "</span><div><strong>" +
       esc(tip.title) + "</strong><p>" + esc(tip.body) + "</p></div>";
   }
@@ -287,7 +293,7 @@
     const items = profile.items.filter((item) => group(item.category) === category);
     const query = $("studio-search").value.trim();
     const candidates = items.filter(W.searchFor(query)).map((item) => ({
-      item, match: W.rate(item, worn, profile.style, profile.weather), chosen: item.id === profile.pieces[item.category]
+      item, match: W.rate(item, worn, profile.targetStyles, profile.weather), chosen: item.id === profile.pieces[item.category]
     }));
     const visible = candidates.filter(({ match, chosen }) => !profile.matchOnly || match.compatible || chosen);
     if (category !== "accessories") visible.sort((a, b) => b.match.score - a.match.score);
@@ -325,9 +331,10 @@
     const color = W.itemColor(item);
     const accent = item.pattern !== "solid" ? swatch(item.accent) : "";
     const sole = item.soleColor ? swatch(item.soleColor) : "";
+    const details = [color.name, item.pattern !== "solid" ? W.patterns[item.pattern] : "", W.styleNames(item.styles)].filter(Boolean);
     return '<span class="garment-copy"><strong class="garment-name">' + esc(item.name) +
-      '</strong><span class="garment-info">' + swatch(color.hex) + accent + sole + "<span>" + esc(color.name) +
-      " · " + esc(item.pattern === "solid" ? W.styles[item.style] : W.patterns[item.pattern]) + "</span></span></span>";
+      '</strong><span class="garment-info">' + swatch(color.hex) + accent + sole + "<span>" +
+      esc(details.join(" · ")) + "</span></span></span>";
   }
 
   function drawGarments(container, profile) {
@@ -387,16 +394,27 @@
     const categoryFilter = $("catalog-category").value;
     const query = $("catalog-search").value.trim();
     const matchesSearch = W.searchFor(query);
-    const results = profile.items.filter((item) => (categoryFilter === "all" || item.category === categoryFilter) && matchesSearch(item));
+    const favoriteOnly = $("catalog-favorites").getAttribute("aria-pressed") === "true";
+    const recent = $("catalog-order").value === "recent";
+    const results = profile.items.filter((item) =>
+      (!favoriteOnly || item.favorite) && (categoryFilter === "all" || item.category === categoryFilter) && matchesSearch(item));
+    if (recent) results.reverse().sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0));
     const grid = $("catalog-items");
-    grid.innerHTML = results.map((item) => '<article class="garment">' + garmentArt(item) + garmentCopy(item) +
-      '<div class="catalog-actions"><button type="button" class="button" data-action="edit-item" data-id="' + item.id + '" aria-label="' + esc("Bearbeiten: " + item.name) + '">' +
-      icon("edit") + 'Bearbeiten</button><button type="button" class="icon-button" data-action="delete-item" data-id="' + item.id +
-      '" aria-label="' + esc(item.name + " löschen") + '">' + icon("trash") + "</button></div></article>").join("");
+    grid.innerHTML = results.map((item) => {
+      const action = (name, symbol, label, title, toggle = "") => '<button type="button" class="icon-button" data-action="' + name +
+        '" data-id="' + item.id + '" title="' + title + '" aria-label="' + esc(label) + '"' + toggle + ">" + icon(symbol) + "</button>";
+      const date = recent && item.addedAt ? '<time class="garment-date" datetime="' + new Date(item.addedAt).toISOString() + '">' +
+        dateLabel.format(item.addedAt) + "</time>" : "";
+      return '<article class="garment">' + garmentArt(item) + garmentCopy(item) + date + '<div class="catalog-actions">' +
+        action("edit-item", "edit", "Bearbeiten: " + item.name, "Bearbeiten") +
+        action("duplicate-item", "copy", item.name + " duplizieren", "Duplizieren") +
+        action("favorite-item", "star", "Favorit: " + item.name, "Favorit", ' aria-pressed="' + item.favorite + '"') +
+        action("delete-item", "trash", item.name + " löschen", "Löschen") + "</div></article>";
+    }).join("");
     if (!results.length) grid.innerHTML = '<div class="empty">' + (profile.items.length
       ? 'Für diese Auswahl gibt es keine Treffer.<br><button class="button" type="button" data-action="clear-catalog">Filter zurücksetzen</button>'
       : "Der Kleiderschrank ist leer. Füge dein erstes Kleidungsstück hinzu.") + "</div>";
-    showText("catalog-results", (query || categoryFilter !== "all") && results.length ? results.length + " von " + profile.items.length + " Teilen" : "");
+    showText("catalog-results", (query || favoriteOnly || categoryFilter !== "all") && results.length ? results.length + " von " + profile.items.length + " Teilen" : "");
     drawGarments(grid, profile);
   }
 
@@ -549,6 +567,8 @@
   const input = (name, value, max) => '<input name="' + name + '" data-first required maxlength="' + max + '" value="' + esc(value) + '">';
   const select = (name, map, selected, prompt) => '<select name="' + name + '"' + (prompt ? " required" : "") + ">" +
     options(prompt ? { "": prompt, ...map } : map, selected) + "</select>";
+  const styleChecks = (selected) => Object.entries(W.styles).map(([key, label]) => '<label><input type="checkbox" name="styles" value="' +
+    key + '"' + (selected.includes(key) ? " checked" : "") + "><span>" + label + "</span></label>").join("");
 
   const colorInput = (name, value) => '<input type="color" name="' + name + '" value="' + value + '">';
   const editorColors = { ...colorNames, custom: "Eigener Farbton" };
@@ -557,23 +577,26 @@
   function garmentFromForm(form) {
     const pick = form.get("color");
     const category = form.get("category");
+    const cut = form.get("cut");
+    const sleeve = W.sleeveChoices(category, cut) ? form.get("sleeve") : undefined;
     const sole = form.get("sole");
     const soleColor = category === "shoes" && sole !== "auto" ?
       (sole === "custom" ? form.get("customSole") : W.colors[sole]?.hex) : undefined;
     return {
       name: form.get("name").trim(),
       category,
-      cut: form.get("cut"),
+      cut,
       color: pick === "custom" ? "grey" : pick,
       customColor: pick === "custom" ? form.get("customColor") : "",
       colorName: pick === "custom" ? form.get("colorName").trim() : "",
       pattern: form.get("pattern"),
       accent: form.get("accent"),
       fit: form.get("fit"),
-      style: form.get("style"),
+      styles: form.getAll("styles"),
       warmth: form.get("warmth"),
       protection: form.get("protection"),
-      ...(soleColor ? { soleColor } : {})
+      ...(soleColor ? { soleColor } : {}),
+      ...(sleeve ? { sleeve } : {})
     };
   }
 
@@ -640,32 +663,34 @@
       "Anderes Foto</button></div>" + photoPicker + photoStatus;
   }
 
-  function itemEditor(item, preset, photoResult) {
+  function itemEditor(item, preset, photoResult, copyOf) {
     const seed = item || preset;
+    const profileId = current().id;
     const selected = page === "studio" ? category : $("catalog-category").value;
     const initialCategory = seed?.category || (selected === "accessories" ? "bag" : selected === "all" ? "top" : selected);
     const cutPrompt = photoResult ? "Schnitt wählen" : undefined;
     const name = field("Name", input("name", seed?.name || "", 48));
-    const fitAndStyle = '<div class="fields-pair">' +
-      field("Passform", select("fit", W.fits, seed?.fit || "regular")) +
-      field("Stil", select("style", W.styles, seed?.style || "casual")) + "</div>";
+    const fitAndStyle = field("Passform", select("fit", W.fits, seed?.fit || "regular")) +
+      '<fieldset class="style-choices"><legend>Stile (Mehrfachauswahl)</legend>' + styleChecks(seed?.styles || ["casual"]) + "</fieldset>";
     const weatherFields = '<div class="fields-pair">' +
       field("Wärme", select("warmth", Weather.warmth, seed?.warmth || "auto")) +
       field("Wetterschutz", select("protection", Weather.protection, seed?.protection || "unknown")) + "</div>";
     const drawnPreview = '<div class="editor-preview"><canvas id="garment-preview" width="360" height="300" aria-hidden="true"></canvas>' + name + "</div>";
-    const photoOption = (item?.photo || photoResult)
-      ? '<label class="photo-keep"><input type="checkbox" name="keepPhoto" checked><span>Foto beim Kleidungsstück behalten</span></label>' : "";
+    const photoOption = (item?.photo || copyOf?.photo || photoResult)
+      ? '<label class="photo-keep"><input type="checkbox" name="keepPhoto" checked><span>' +
+        (copyOf ? "Foto in die Kopie übernehmen" : "Foto beim Kleidungsstück behalten") + "</span></label>" : "";
     const soleChoice = seed?.soleColor
       ? Object.keys(W.colors).find((key) => W.colors[key].hex === seed.soleColor) || "custom" : "auto";
     openEditor({
-      title: photoResult ? "Fotovorschlag prüfen" : item ? "Kleidungsstück bearbeiten" : "Teil hinzufügen",
+      title: photoResult ? "Fotovorschlag prüfen" : item ? "Kleidungsstück bearbeiten" : copyOf ? "Teil duplizieren" : "Teil hinzufügen",
       photoMode: Boolean(photoResult),
-      keepPosition: Boolean(item) && page === "schrank",
-      trigger: item ? focusAction("edit-item", item.id)() : null,
-      submit: photoResult ? "Teil speichern" : "Speichern",
+      keepPosition: Boolean(item || copyOf) && page === "schrank",
+      trigger: item ? focusAction("edit-item", item.id)() : copyOf ? focusAction("duplicate-item", copyOf.id)() : null,
+      submit: photoResult ? "Teil speichern" : copyOf ? "Kopie speichern" : "Speichern",
       fields: (photoResult ? photoReview(photoResult) + name : drawnPreview) + '<div class="fields-pair">' +
         field("Kategorie", select("category", categoryNames, initialCategory)) +
         field("Schnitt", select("cut", W.slots[initialCategory].cuts, seed?.cut || "", cutPrompt)) + "</div>" +
+        '<div id="sleeve-field" hidden>' + field("Ärmel", select("sleeve", W.sleeves, seed?.sleeve)) + "</div>" +
         (photoResult ? "" : fitAndStyle) + '<div class="fields-pair">' +
         field("Grundfarbe", select("color", editorColors, seed?.customColor ? "custom" : seed?.color || (photoResult ? "" : "black"),
           photoResult ? "Farbe wählen" : undefined)) +
@@ -682,10 +707,11 @@
         (item ? '<p id="category-change-note" class="filter-note" role="status" hidden></p>' : ""),
       async run(form) {
         const values = garmentFromForm(form);
-        const { name, category: key, cut, color, style, fit, pattern, accent, customColor, colorName } = values;
+        const { name, category: key, cut, color, styles, fit, pattern, accent, customColor, colorName } = values;
         if (!W.nameValue(name, 48)) return "Gib einen Namen mit 1 bis 48 Zeichen ein.";
+        if (!W.validStyles(styles)) return "Wähle mindestens einen Stil aus.";
         if (!Object.hasOwn(W.slots, key) || !Object.hasOwn(W.slots[key].cuts, cut) || !Object.hasOwn(W.colors, color) ||
-          !Object.hasOwn(W.styles, style) || !Object.hasOwn(W.fits, fit) || !Object.hasOwn(W.patterns, pattern) ||
+          !Object.hasOwn(W.fits, fit) || !Object.hasOwn(W.patterns, pattern) ||
           !W.validHex(accent) || (customColor && !W.validHex(customColor)) ||
           (values.soleColor && !W.validHex(values.soleColor)) || colorName.length > 30) {
           return "Prüfe Kategorie, Schnitt, Farbe, Muster und Stil.";
@@ -693,17 +719,32 @@
         if (!item && current().items.length >= W.MAX_ITEMS) return "Dieser Kleiderschrank enthält bereits 300 Teile.";
         const keep = form.has("keepPhoto");
         const photoId = keep ? item?.photo || W.newId() : null;
+        let photoSource = photoResult?.preview;
+        if (keep && copyOf?.photo) {
+          try {
+            const photos = await GarmentPhotos.read([copyOf.photo], storageMode === "session");
+            photoSource = photos.get(copyOf.photo);
+          } catch {
+            // The editor can still save the copy after disabling the photo option.
+          }
+          if (!photoSource) return "Das Originalfoto konnte nicht geladen werden. Entferne das Häkchen, um die Kopie ohne Foto zu speichern.";
+        }
         const error = await commit((draft) => {
           const profile = current(draft);
-          const saved = { id: item?.id || W.newId(), ...values, demo: false };
+          if (profile.id !== profileId) throw new Error("Öffne den Editor erneut für das gewünschte Profil.");
+          const existing = item && profile.items.find((entry) => entry.id === item.id);
+          if (item && !existing) throw new Error("Das Kleidungsstück wurde entfernt.");
+          if (!item && profile.items.length >= W.MAX_ITEMS) throw new Error("Dieser Kleiderschrank enthält bereits 300 Teile.");
+          const saved = { id: item?.id || W.newId(), ...values, demo: false, favorite: existing?.favorite ?? false,
+            addedAt: existing ? existing.addedAt : Date.now() };
           if (photoId) saved.photo = photoId;
           if (item) {
-            if (item.category !== key) W.moveItemReferences(profile, item, key);
+            if (existing.category !== key) W.moveItemReferences(profile, existing, key);
             profile.items = profile.items.map((existing) => existing.id === item.id ? saved : existing);
           } else {
             profile.items.push(saved);
           }
-        }, { photos: photoId && photoResult ? [[photoId, photoResult.preview]] : [] });
+        }, { photos: photoId && photoSource ? [[photoId, photoSource]] : [] });
         if (error) return error;
         if (item && item.category !== key) outfitUndo.delete(current().id);
         if (page === "studio") {
@@ -713,9 +754,10 @@
         if (page === "schrank" && !item) {
           if (!W.searchFor($("catalog-search").value)(values)) $("catalog-search").value = "";
           if ($("catalog-category").value !== "all") $("catalog-category").value = key;
+          $("catalog-favorites").setAttribute("aria-pressed", "false");
         }
         render();
-        announce(item ? "Kleidungsstück aktualisiert." : "Teil hinzugefügt.");
+        announce(item ? "Kleidungsstück aktualisiert." : copyOf ? "Kopie hinzugefügt." : "Teil hinzugefügt.");
         return "";
       }
     });
@@ -723,13 +765,23 @@
     if (photoResult) watchPhoto();
     const categoryInput = form.elements.category;
     const cutInput = form.elements.cut;
+    const sleeveInput = form.elements.sleeve;
     let previousCategory = categoryInput.value;
+    let previousSleeves;
     function preview() {
       if (categoryInput.value !== previousCategory) {
         previousCategory = categoryInput.value;
         const cuts = W.slots[previousCategory].cuts;
         cutInput.innerHTML = options(cutPrompt ? { "": cutPrompt, ...cuts } : cuts);
       }
+      const sleeves = W.sleeveChoices(categoryInput.value, cutInput.value);
+      const sleeveKeys = Object.keys(sleeves || {}).join(",");
+      if (sleeveKeys !== previousSleeves) {
+        const chosen = previousSleeves === undefined ? seed?.sleeve : sleeveInput.value;
+        sleeveInput.innerHTML = options(sleeves || {}, chosen);
+        previousSleeves = sleeveKeys;
+      }
+      $("sleeve-field").hidden = !sleeves;
       $("custom-colour-fields").hidden = form.elements.color.value !== "custom";
       $("accent-fields").hidden = form.elements.pattern.value === "solid";
       $("shoe-fields").hidden = categoryInput.value !== "shoes";
@@ -739,10 +791,10 @@
         const profile = current();
         const affected = [profile.pieces, ...profile.looks.map((look) => look.pieces)]
           .filter((pieces) => pieces[item.category] === item.id);
-        const conflicts = affected.filter((pieces) => pieces[next] && pieces[next] !== item.id).length;
+        const conflicts = next === item.category ? 0 : affected.filter((pieces) => W.occupied(W.withPiece(pieces, item.category, null), next)).length;
         showText("category-change-note", next !== item.category && affected.length
           ? (conflicts ? "In " + countLabel(conflicts, "Kombination ist", "Kombinationen ist") +
-            " der Zielplatz belegt. Dort bleibt das bisherige Teil angezogen." :
+            " die neue Kategorie belegt. Dort wird dieses Teil ausgezogen." :
             "Das Teil zieht in deinen vorhandenen Kombinationen mit in die neue Kategorie.")
           : "");
       }
@@ -810,7 +862,7 @@
     const overCapacity = count > available;
     const list = (items) => '<ul class="excel-preview-list" role="list">' + items.map((item) =>
       '<li><strong>' + esc(item.name) + '</strong><small>' +
-      esc(W.slots[item.category].short + " · " + W.slots[item.category].cuts[item.cut] + " · " + W.itemColor(item).name) +
+      esc([W.slots[item.category].cuts[item.cut], W.sleeves[item.sleeve], W.itemColor(item).name, W.styleNames(item.styles)].filter(Boolean).join(" · ")) +
       '</small></li>').join("") + '</ul>';
     const skipped = [
       preview.duplicates ? countLabel(preview.duplicates, "Duplikat", "Duplikate") : "",
@@ -840,11 +892,13 @@
             throw new Error("Der Kleiderschrank hat sich geändert. Prüfe den Import erneut.");
           const checked = ExcelInventory.preview(source.records, target.items);
           if (checked.items.length !== count) throw new Error("Der Kleiderschrank hat sich geändert. Prüfe den Import erneut.");
-          target.items.push(...checked.items.map((item) => ({ id: W.newId(), ...item })));
+          const addedAt = Date.now();
+          target.items.push(...checked.items.map((item) => ({ id: W.newId(), ...item, favorite: false, addedAt })));
         });
         if (!error) {
           $("catalog-search").value = "";
           $("catalog-category").value = "all";
+          $("catalog-favorites").setAttribute("aria-pressed", "false");
           render();
           announce(countLabel(count, "Teil hinzugefügt.", "Teile hinzugefügt."));
         }
@@ -1287,7 +1341,7 @@
 
   document.querySelectorAll("[data-icon]").forEach((node) => { node.innerHTML = icon(node.dataset.icon); });
   $("catalog-category").innerHTML = options({ all: "Alle Kategorien", ...categoryNames }, "all");
-  $("target-style").innerHTML = options({ any: "Alle Stile", ...W.styles }, "any");
+  $("target-style").innerHTML = styleChecks([]);
   for (const [id, key, choices] of [["look-occasion", "occasion", W.occasions], ["look-dresscode", "dressCode", W.dressCodes]]) {
     const control = $(id);
     control.innerHTML = options(choices, current().plan[key]);
@@ -1300,10 +1354,14 @@
   }
   $("catalog-search").addEventListener("input", renderCatalog);
   $("catalog-category").addEventListener("change", renderCatalog);
+  $("catalog-order").addEventListener("change", renderCatalog);
   $("studio-search").addEventListener("input", () => renderStudioItems(current()));
   $("target-style").addEventListener("change", async (event) => {
-    const style = event.target.value;
-    if (!await update((draft) => { current(draft).style = style; })) event.target.value = current().style;
+    const controls = [...event.currentTarget.querySelectorAll("input")];
+    const styles = controls.filter((control) => control.checked).map((control) => control.value);
+    if (!await update((draft) => { current(draft).targetStyles = styles; })) {
+      for (const control of controls) control.checked = current().targetStyles.includes(control.value);
+    }
   });
   $("match-only").addEventListener("change", async (event) => {
     const checked = event.target.checked;
@@ -1424,12 +1482,17 @@
       case "clear-catalog":
         $("catalog-search").value = "";
         $("catalog-category").value = "all";
+        $("catalog-favorites").setAttribute("aria-pressed", "false");
         renderCatalog();
         $("catalog-search").focus();
         break;
+      case "filter-favorites":
+        button.setAttribute("aria-pressed", button.getAttribute("aria-pressed") !== "true");
+        renderCatalog();
+        break;
       case "wear": {
         const removing = profile.pieces[item.category] === id;
-        await setOutfit({ ...profile.pieces, [item.category]: removing ? null : id },
+        await setOutfit(W.withPiece(profile.pieces, item.category, removing ? null : id),
           item.name + (removing ? " ausgezogen." : " angezogen."), focusAction(action, id));
         break;
       }
@@ -1470,11 +1533,20 @@
         }
         if (additions.length) {
           $("studio-search").value = "";
-          await update((draft) => { current(draft).items.push(...additions.map((entry) => ({ ...entry, id: W.newId() }))); }, "Beispiele hinzugefügt.");
+          const addedAt = Date.now();
+          await update((draft) => { current(draft).items.push(...additions.map((entry) => ({ ...entry, id: W.newId(), addedAt }))); }, "Beispiele hinzugefügt.");
         }
         break;
       }
       case "edit-item": itemEditor(item); break;
+      case "duplicate-item":
+        if (item) itemEditor(null, { ...item, name: item.name.slice(0, 40).trimEnd() + " (Kopie)" }, null, item);
+        break;
+      case "favorite-item":
+        if (item) await update((draft) => {
+          current(draft).items.find((entry) => entry.id === id).favorite = !item.favorite;
+        }, item.favorite ? "Favorit entfernt." : "Als Favorit markiert.", () => focusAction(action, id)() || $("catalog-favorites"));
+        break;
       case "delete-item":
         confirm("Kleidungsstück löschen?", "„" + item.name + "“ wird aus dem Kleiderschrank und allen Looks entfernt, in denen es vorkommt. Leere Looks werden gelöscht.",
           "Löschen", (draft) => {

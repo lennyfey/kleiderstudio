@@ -9,14 +9,15 @@ const ExcelInventory = (() => {
     { key: "category", label: "Kategorie", required: true },
     { key: "cut", label: "Schnitt", required: true, aliases: ["Typ"] },
     { key: "color", label: "Grundfarbe", required: true, aliases: ["Farbe"] },
-    { key: "style", label: "Stil" },
+    { key: "style", label: "Stil", aliases: ["Stile"] },
     { key: "fit", label: "Passform" },
     { key: "pattern", label: "Muster" },
     { key: "accent", label: "Musterfarbe", aliases: ["Musterfarbe Hex"] },
     { key: "sole", label: "Sohlenfarbe", aliases: ["Sohlenfarbe Hex"] },
     { key: "warmth", label: "Wärme" },
     { key: "protection", label: "Wetterschutz" },
-    { key: "colorName", label: "Farbname" }
+    { key: "colorName", label: "Farbname" },
+    { key: "sleeve", label: "Ärmel", aliases: ["Ärmellänge"] }
   ];
 
   const text = (value) => String(value ?? "").trim();
@@ -32,9 +33,17 @@ const ExcelInventory = (() => {
   }
   const categories = lookup(Object.fromEntries(W.keys.map((key) => [key, W.slots[key].name + "/" + W.slots[key].short])));
   const cuts = Object.fromEntries(W.keys.map((key) => [key, lookup(W.slots[key].cuts)]));
+  for (const [label, cut] of [["Kardigan", "cardigan"], ["Strickjacke", "cardigan"],
+    ["Kurzer Kardigan", "cardigan"], ["Langer Kardigan", "longcardigan"]]) cuts.mid.set(fold(label), cut);
+  cuts.dress.set("medi", "midi");
+  cuts.dress.set("medikleid", "midi");
+  cuts.shoes.set("sandale", "sandal");
   const colors = lookup(palette);
+  const styles = lookup(W.styles);
+  const sleeves = lookup(W.sleeves);
+  sleeves.set("kurz", "short");
+  sleeves.set("lang", "long");
   const optional = [
-    ["style", lookup(W.styles), "casual", "Stil"],
     ["fit", lookup(W.fits), "regular", "Passform"],
     ["pattern", lookup(W.patterns), "solid", "Muster"],
     ["warmth", lookup(Weather.warmth), "auto", "Wärme"],
@@ -93,9 +102,11 @@ const ExcelInventory = (() => {
       throw new Error("Formeln und Excel-Fehler bitte durch Textwerte ersetzen.");
     const name = value("name");
     if (!W.nameValue(name, 48)) throw new Error("Name fehlt oder ist länger als 48 Zeichen.");
-    const category = categories.get(fold(value("category")));
+    let category = categories.get(fold(value("category")));
     if (!category) throw new Error("Kategorie fehlt oder ist unbekannt.");
-    const cut = cuts[category].get(fold(value("cut")));
+    const cutText = fold(value("cut"));
+    if (category === "layer" && W.isCardigan(cuts.mid.get(cutText))) category = "mid";
+    const cut = cuts[category].get(cutText);
     if (!cut) throw new Error("Schnitt fehlt oder passt nicht zur Kategorie.");
     const colorText = value("color");
     const customColor = W.validHex(colorText) ? colorText.toLowerCase() : "";
@@ -104,7 +115,19 @@ const ExcelInventory = (() => {
     const colorName = value("colorName");
     if (colorName.length > 30) throw new Error("Farbname ist länger als 30 Zeichen.");
     if (colorName && !customColor) throw new Error("Ein eigener Farbname braucht einen Hex-Wert als Grundfarbe.");
-    const item = { name, category, cut, color, customColor, colorName, accent: "#eedfcb", demo: false };
+    const styleText = value("style");
+    const itemStyles = styleText ? [...new Set(styleText.split(/[,;|\/]/).map((tag) => styles.get(fold(tag))))] : ["casual"];
+    if (!W.validStyles(itemStyles)) throw new Error("Stil ist unbekannt. Trenne mehrere Stile mit einem Komma, etwa Casual, Elegant.");
+    const item = { name, category, cut, color, styles: itemStyles, customColor, colorName, accent: "#eedfcb", demo: false };
+    const sleeveOptions = W.sleeveChoices(category, cut);
+    const sleeveText = value("sleeve");
+    if (sleeveOptions) {
+      const sleeve = sleeveText ? sleeves.get(fold(sleeveText)) : Object.keys(sleeveOptions)[0];
+      if (!Object.hasOwn(sleeveOptions, sleeve)) throw new Error("Ärmel passt nicht zum Schnitt. Prüfe die Werte in der Vorlage.");
+      item.sleeve = sleeve;
+    } else if (sleeveText) {
+      throw new Error("Die Ärmel-Spalte ist für Kleider und Cardigans vorgesehen.");
+    }
     for (const [key, choices, fallback, label] of optional) {
       const raw = value(key);
       item[key] = raw ? choices.get(fold(raw)) : fallback;
@@ -176,7 +199,7 @@ const ExcelInventory = (() => {
 
   function preview(records, inventory) {
     const identity = (item) => JSON.stringify([fold(item.name), item.category, item.cut, W.itemColor(item).hex,
-      item.pattern, item.pattern === "solid" ? "" : item.accent, item.soleColor ?? "", item.fit]);
+      item.pattern, item.pattern === "solid" ? "" : item.accent, item.soleColor ?? "", item.fit, item.sleeve ?? ""]);
     const seen = new Set(inventory.map(identity));
     const items = [];
     const issues = [];

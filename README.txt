@@ -1,5 +1,5 @@
 KLEIDERSTUDIO
-Version 1.1.0
+Version 1.2.0
 
 LOKAL STARTEN
 Den ganzen Ordner entpacken und index.html in einem aktuellen Desktop-Browser
@@ -40,8 +40,10 @@ Körpermaße ändern, Beispielteile entfernen und beide Profile als JSON sichern
 jeweilige Adresse. Für den Wechsel von der Datei-Adresse zu GitHub Pages,
 einen Browserwechsel oder ein zweites Handy exportiere und importiere die
 Sicherung. Der bestätigte Import ersetzt beide Profile.
-Sicherungen der Versionen 1 bis 4 sind weiterhin lesbar. Alte Pullover werden
-dabei in die neue Zwischenschicht einsortiert, auch in gespeicherten Looks.
+Sicherungen der Versionen 1 bis 5 werden übernommen. Alte Pullover und
+Cardigans ziehen in die Kategorie „Pullover“ um, auch in gespeicherten
+Looks. War in einem Look bereits ein Pullover unter einem Cardigan
+angezogen, behält der Look den Pullover. Der Cardigan bleibt im Schrank.
 Vor einem Import kannst du die bisherigen Daten aus dem Bestätigungsdialog
 herunterladen.
 
@@ -57,20 +59,34 @@ das leere Eingabeblatt „Kleidung“, Beispiele und die zulässigen Angaben.
 In Zeile 1 brauchst du Name, Kategorie, Schnitt und Grundfarbe. Jede
 weitere befüllte Zeile steht für ein Kleidungsstück. Grundfarbe akzeptiert
 Farbnamen aus der App oder Hex-Farben wie #6B344C. Weitere Spalten sind
-optional, etwa Stil, Passform, Muster, Sohlenfarbe und Wetterschutz.
+optional, etwa Stil, Ärmel, Passform, Muster, Sohlenfarbe und Wetterschutz.
+Mehrere Stile trennst du in derselben Zelle mit einem Komma, etwa
+Smart Casual, Elegant. Die Ärmelspalte gilt für Kleider und Cardigans.
 Die Vorschau listet neue Teile, Duplikate und Zeilenfehler. Erst „Teile
 übernehmen“ ergänzt den Schrank des aktiven Profils. Doppelte und
 fehlerhafte Zeilen überspringt die App. Die Datei bleibt auf deinem Gerät.
 
 SCHICHTEN UND ACCESSOIRES
 Wähle ein Hemd unter „Oberteile“, einen Pullover unter „Pullover“ und eine
-Jacke unter „Jacken“. Unter „Accessoires“ kannst du Tasche, Gürtel, Uhr und
+Jacke unter „Jacken“. Kurze und lange Cardigans findest du unter „Pullover“.
+Minikleider, Midikleider und Maxikleider findest du unter „Kleider“. Ein
+Kleid ersetzt beim Anziehen das Ober- und Unterteil. Ärmel wählst du beim
+Erfassen separat. Unter „Accessoires“ kannst du Tasche, Gürtel, Uhr und
 Kette kombinieren und im selben Look speichern. Verwende beim Erfassen die
-Passform, Grundfarbe und optional eine zweite Farbe für das Muster.
-Bei Schuhen stellst du unter „Sohlenfarbe“ die Sohle unabhängig vom Obermaterial
-ein. Die gezeichnete Vorschau und die Figur zeigen beide Farben.
+Passform, Grundfarbe und optional eine zweite Farbe für das Muster. Du
+kannst einem Teil mehrere Stile zuordnen und im Studio mehrere Stile für
+die Empfehlungen auswählen.
+Bei Schuhen gibt es auch Sandalen und Pumps. Unter „Sohlenfarbe“ stellst
+du die Sohle unabhängig vom Obermaterial ein.
 Im Studio durchsucht das Suchfeld die gewählte Kategorie. „Rückgängig“
 stellt das Outfit vor der letzten Outfit-Änderung in diesem Tab wieder her.
+
+TEILE IM SCHRANK ORGANISIEREN
+Über das Kopiersymbol öffnet sich ein vorausgefüllter Eintrag. Mit „Kopie
+speichern“ legst du ein weiteres Teil an. Der Stern markiert Favoriten.
+Über „Favoriten“ filterst du nach markierten Teilen, und „Zuletzt
+hinzugefügt“ zeigt neue Einträge zuerst. Erfassungsdaten werden ab
+Version 1.2.0 gespeichert.
 
 ANLASS, DRESSCODE UND LOOK BESTÄTIGEN
 Wähle oben bei der Figur einen Anlass wie Office, Strand, Gala, Tagung,
@@ -102,7 +118,7 @@ in IndexedDB gespeichert. Beim Bearbeiten kannst du es wieder entfernen.
 Sicherungen mit Fotos dürfen bis zu 12 MB groß sein. Das Kleidungsmodell
 und die Farbprobe funktionieren nach dem ersten Seitenaufruf auch offline.
 Die Erkennung unterscheidet grobe Gruppen wie T-Shirt/Top, Hemd/Bluse,
-Pullover, Hose, Jacke/Mantel, Sneaker, Boots und Tasche. Feine Schnitte,
+Pullover, Hose, Kleid, Jacke/Mantel, Sandale, Sneaker, Boots und Tasche. Feine Schnitte,
 Material, Maße und Wetterschutz sind manuell.
 
 WETTER IM STUDIO

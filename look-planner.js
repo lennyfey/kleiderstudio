@@ -2,20 +2,22 @@
 
 const LookPlanner = (() => {
   const W = Wardrobe;
-  const order = ["top", "mid", "bottom", "shoes", "layer"];
-  const editorialLayers = new Set(["blazer", "cardigan", "overshirt"]);
+  const separates = ["top", "mid", "bottom", "shoes", "layer"];
+  const dressLayers = ["dress", "mid", "shoes", "layer"];
+  const editorialLayers = new Set(["blazer", "overshirt"]);
   const cutFor = {
-    office: { shirt: 1.5, blouse: 1.5, pants: 1.5, polo: 1, pencil: 1, loafer: .8 },
-    beach: { shorts: 6, tank: 3, tee: 2.8, blouse: .5, widepants: 1.5, skirt: 1.4, jeans: -2,
-      boot: -4, loafer: -2, blazer: -5 },
-    gala: { blazer: 2.5, pants: 1.5, pencil: 1.5, loafer: 1.5 },
-    conference: { blazer: 2, pants: 1.5, widepants: .7, blouse: 1.4, shirt: 1.4, pencil: 1 },
-    dinner: { blouse: 1.7, shirt: 1.2, blazer: .8, skirt: 1, loafer: 1.3 },
-    wedding: { blazer: 1.8, blouse: 1.3, pleated: 1.6, skirt: 1.6, loafer: .8, flat: .8 },
+    office: { shirt: 1.5, blouse: 1.5, pants: 1.5, polo: 1, pencil: 1, loafer: .8, midi: 2, pumps: .7 },
+    beach: { shorts: 6, tank: 3, tee: 2.8, blouse: .5, widepants: 1.5, skirt: 1.4, jeans: -2, mini: 3, midi: 2.5, maxi: 3.5,
+      sandal: 4.5, pumps: -4, boot: -4, loafer: -2, blazer: -5 },
+    gala: { blazer: 2.5, pants: 1.5, pencil: 1.5, loafer: 1.5, midi: 2.8, maxi: 4, pumps: 3 },
+    conference: { blazer: 2, pants: 1.5, widepants: .7, blouse: 1.4, shirt: 1.4, pencil: 1, midi: 2 },
+    dinner: { blouse: 1.7, shirt: 1.2, blazer: .8, skirt: 1, loafer: 1.3, mini: 1.7, midi: 2.2, pumps: 1.7 },
+    wedding: { blazer: 1.8, blouse: 1.3, pleated: 1.6, skirt: 1.6, loafer: .8, flat: .8, midi: 2.5, maxi: 2.5, pumps: 2.1 },
     everyday: { tee: 1.3, jeans: 1.2, sneaker: 1.5, cardigan: .4 },
     trip: { sneaker: 3, tee: 1.1, cargo: 1.3, widepants: 1.3, jacket: .9, polo: .8 },
     outdoor: { jacket: 2.6, boot: 2.2, cargo: 1.6, sneaker: 1, blazer: -4, loafer: -3 },
-    sport: { sneaker: 4, tank: 2.4, tee: 2.2, shorts: 2.5, hoodie: 1.5, jeans: -3.5, loafer: -6 }
+    sport: { sneaker: 4, tank: 2.4, tee: 2.2, shorts: 2.5, hoodie: 1.5, jeans: -3.5, loafer: -6, sandal: -4, pumps: -7,
+      mini: -3, midi: -4, maxi: -5 }
   };
   const automaticDress = { any: "auto", office: "business", beach: "casual", gala: "blackTie",
     conference: "formal", dinner: "smart", wedding: "formal", everyday: "casual", trip: "casual",
@@ -28,12 +30,12 @@ const LookPlanner = (() => {
     blackTie: { casual: -5, smart: 2.8, formal: 5.6, sport: -9 },
     sport: { casual: 1.8, smart: -2, formal: -5, sport: 5 }
   };
-  const polished = { shirt: 1.7, blouse: 1.7, pants: 1.7, pencil: 1.5, blazer: 2.3, loafer: 2.3, flat: 1.3,
-    shorts: -4, cargo: -2.9, hoodie: -3, denim: -2.4, sneaker: -2 };
+  const polished = { shirt: 1.7, blouse: 1.7, pants: 1.7, pencil: 1.5, blazer: 2.3, loafer: 2.3, flat: 1.3, midi: 1.8,
+    maxi: 1.8, pumps: 2.4, sandal: -2.5, shorts: -4, cargo: -2.9, hoodie: -3, denim: -2.4, sneaker: -2 };
   const tailored = new Set(["business", "formal", "blackTie"]);
   const dark = new Set(["black", "navy", "ink", "graphite"]);
-  const required = ["bottom", "shoes"];
   const recentWindow = 8;
+  const complete = (worn) => Boolean((worn.dress || ((worn.top || worn.mid) && worn.bottom)) && worn.shoes);
 
   const dress = ({ occasion, dressCode }) => dressCode === "auto" ? automaticDress[occasion] : dressCode;
   const context = ({ occasion, dressCode }) => ({ occasion, dressCode });
@@ -45,6 +47,7 @@ const LookPlanner = (() => {
   const mainIds = (pieces) => W.mainKeys.map((key) => pieces[key] ?? null);
   const signature = (ids) => ids.join("|");
   const hasHistory = (plan) => plan.recent.some((entry) => sameContext(entry, plan));
+  const dressValue = (item, code) => dressFor[code] ? Math.max(...item.styles.map((style) => dressFor[code][style])) : 0;
 
   function remember(plan, pieces) {
     const ids = mainIds(pieces);
@@ -56,18 +59,20 @@ const LookPlanner = (() => {
 
   function itemValue(item, profile, code, weather) {
     const climate = Weather.assess(item, profile.weather, weather);
-    const dressed = dressFor[code]?.[item.style] ?? 0;
+    const dressed = dressValue(item, code);
     const purpose = cutFor[profile.plan.occasion]?.[item.cut] ?? 0;
     const detail = tailored.has(code) ? polished[item.cut] ?? 0 : code === "smart" ? (polished[item.cut] ?? 0) * .6 : 0;
-    const darkTone = code === "blackTie" && ["bottom", "shoes", "layer"].includes(item.category) && dark.has(item.color) ? 1.3 : 0;
-    const preference = profile.style === "any" ? 0 : W.styleMatch(item.style, profile.style) * (code === "auto" ? 1.7 : .45);
+    const darkTone = code === "blackTie" && ["bottom", "dress", "shoes", "layer"].includes(item.category) && dark.has(item.color) ? 1.3 : 0;
+    const preference = W.styleMatch(item.styles, profile.targetStyles) * (code === "auto" ? 1.7 : .45);
     return dressed + purpose + detail + darkTone + preference + climate.score * 1.8 - (climate.weak ? 10 : 0);
   }
 
-  function itemOptions(profile, code, outlook, fixed, reuse) {
+  function itemOptions(order, profile, code, outlook, fixed, reuse) {
     const items = Object.fromEntries(order.map((key) => [key, profile.items.filter((item) => item.category === key)]));
+    const hasBase = Boolean(items.top?.length || items.dress?.length);
     function allowable(key, item) {
-      if (key === "mid") return !items.top.length || Boolean(outlook?.mid);
+      if (key === "mid") return !hasBase || Boolean(outlook?.mid) ||
+        (!outlook?.hot && W.isCardigan(item.cut) && ["any", "office", "conference", "dinner", "everyday"].includes(profile.plan.occasion));
       if (key !== "layer" || outlook?.layer) return true;
       if (outlook?.hot) return false;
       if (editorialLayers.has(item.cut) && (tailored.has(code) || code === "smart" || profile.plan.occasion === "any")) return true;
@@ -75,16 +80,19 @@ const LookPlanner = (() => {
     }
     return Object.fromEntries(order.map((key) => {
       const pinned = items[key].find((item) => fixed.has(item.id));
-      const optional = key === "layer" || key === "mid" && items.top.length > 0;
+      const optional = key === "layer" || key === "mid" && hasBase;
       let candidates = pinned ? [pinned] : items[key].filter((item) => allowable(key, item));
       if (!pinned && (code === "formal" || code === "blackTie") && !(outlook?.wet && ["layer", "shoes"].includes(key))) {
-        const polishedChoices = candidates.filter((item) => ["smart", "formal"].includes(item.style) &&
+        const polishedChoices = candidates.filter((item) => item.styles.some((style) => ["smart", "formal"].includes(style)) &&
           (polished[item.cut] ?? 0) >= 0 && !Weather.assess(item, profile.weather, outlook).weak);
         if (polishedChoices.length) candidates = polishedChoices;
       }
       const options = candidates.map((item) => {
-        const layerValue = key === "layer" ? (outlook?.layer ? 5 : -5.4) : key === "mid" && items.top.length ? 4.2 : 0;
-        return { item, value: itemValue(item, profile, code, outlook) + layerValue,
+        const layerValue = key === "layer" ? (outlook?.layer ? 5 : -5.4) : key === "mid" && hasBase ? (outlook?.mid ? 4.2 : -4.1) : 0;
+        const itemScore = itemValue(item, profile, code, outlook);
+        // A dress covers both areas that are scored separately for a top and a bottom.
+        const value = key === "dress" ? itemScore * 1.55 + 3.4 : itemScore + layerValue;
+        return { item, value,
           reuse: fixed.has(item.id) ? 0 : reuse.get(item.id) ?? 0 };
       });
       const sample = [...new Set([
@@ -96,7 +104,7 @@ const LookPlanner = (() => {
     }));
   }
 
-  function assemble(options) {
+  function assemble(order, options) {
     const pairs = new Map();
     function pairValue(left, right) {
       const id = left.id + "|" + right.id;
@@ -142,10 +150,10 @@ const LookPlanner = (() => {
     const parts = [];
     if (code === "blackTie") parts.push("Dieser Vorschlag nähert sich Black Tie mit deinen vorhandenen Teilen an.");
     else if (code !== "auto" && Object.values(worn).some((item) => item && W.mainKeys.includes(item.category) &&
-      dressFor[code][item.style] <= -3 && !(item.category === "top" && W.coveredByKnit(worn.top, worn.mid)))) {
+      dressValue(item, code) <= -3 && !(item.category === "top" && W.coveredByKnit(worn.top, worn.mid)))) {
       parts.push("Einige Teile passen nur ungefähr zum gewählten Dresscode.");
     }
-    if (!worn.top && !worn.mid || required.some((key) => !worn[key])) parts.push("Ergänze fehlende Teile im Schrank.");
+    if (!complete(worn)) parts.push("Ergänze fehlende Teile im Schrank.");
     if (revisited) parts.push("Die passenden Varianten wurden bereits gezeigt. Das ist ein früherer Vorschlag.");
     return parts.join(" ");
   }
@@ -168,14 +176,21 @@ const LookPlanner = (() => {
     count(mainIds(profile.pieces), recent.length ? 1.4 : .15);
 
     const outlook = Weather.conditions(profile.weather);
-    const beam = assemble(itemOptions(profile, code, outlook, new Set(plan.fixed), reuse));
+    const fixed = new Set(plan.fixed);
+    const orders = [];
+    if (!fixed.has(worn.dress?.id)) orders.push(separates);
+    if (!fixed.has(worn.top?.id) && !fixed.has(worn.bottom?.id) && profile.items.some((item) => item.category === "dress"))
+      orders.push(dressLayers);
+    const accessories = Object.fromEntries(W.accessoryKeys.map((key) => [key, worn[key]]));
+    const assembled = orders.flatMap((order) => assemble(order, itemOptions(order, profile, code, outlook, fixed, reuse))
+      .map((choice) => ({ ...choice, outfit: { ...accessories, ...choice.items } })));
+    const beam = assembled.some((choice) => complete(choice.outfit)) ? assembled.filter((choice) => complete(choice.outfit)) : assembled;
     const best = Math.max(...beam.map((choice) => choice.score));
     const current = signature(mainIds(profile.pieces));
     const seen = new Map(recent.map((entry, index) => [signature(entry.ids), index]));
-    const candidates = beam.filter((choice) => choice.score >= best - 9).map((choice) => {
-      const outfit = { ...worn, ...choice.items };
+    const candidates = beam.filter((choice) => choice.score >= best - 9).map(({ outfit, rank }) => {
       const pieces = W.piecesOf(outfit);
-      return { outfit, pieces, key: signature(mainIds(pieces)), rank: choice.rank };
+      return { outfit, pieces, key: signature(mainIds(pieces)), rank };
     }).filter((choice) => choice.key !== current && W.mainKeys.some((key) => choice.pieces[key]));
     if (!candidates.length) return null;
     candidates.sort((a, b) => (seen.get(a.key) ?? -1) - (seen.get(b.key) ?? -1) || b.rank - a.rank);

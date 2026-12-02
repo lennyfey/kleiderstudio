@@ -6,6 +6,8 @@ const AtelierArt = (() => {
   const closedCuts = [...longCoats, "peacoat", "puffer", "bomber"];
   const ease = { slim: 1.6, regular: 3, relaxed: 5, oversized: 8 };
   const sockTop = 258;
+  const dressLengths = { mini: 190, midi: 228, maxi: 269 };
+  const dressFlares = { mini: 9, midi: 14, maxi: 19 };
   const tiles = new WeakMap();
   const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
   const tint = (hex, amount) => "#" + [1, 3, 5].map((n) => {
@@ -291,6 +293,54 @@ const AtelierArt = (() => {
     return { width: g.waist + ease[item.fit], y: 143 - g.leg * .33 };
   }
 
+  function dressWaist(g, item) {
+    return { width: g.waist + ease[item.fit], y: 133 - g.leg * .24 };
+  }
+
+  function dressHem(g, item) {
+    return item.previewHem ?? dressLengths[item.cut] + g.leg * (item.cut === "maxi" ? 0 : .4);
+  }
+
+  function dressWidth(g, item, y) {
+    const hipY = 162 - g.leg * .58;
+    const t = clamp((y - hipY) / (dressHem(g, item) - hipY), 0, 1);
+    return g.hip + ease[item.fit] + dressFlares[item.cut] * t;
+  }
+
+  function dress(ctx, g, item) {
+    const sleeve = item.sleeve || "short";
+    const pad = ease[item.fit];
+    const sleeveless = sleeve === "sleeveless";
+    if (!sleeveless) arm(ctx, g, sleeve === "long" ? 148 + g.arm : 107, 1.2 + pad * .49, null, item);
+    const shoulder = g.shoulder + (sleeveless ? -8.7 : 1.4) + pad * .12;
+    const chest = g.chest + pad;
+    const { width: waist, y } = dressWaist(g, item);
+    const neck = g.neck + 1.6;
+    const hipY = 162 - g.leg * .58;
+    const hip = g.hip + pad;
+    const hem = dressHem(g, item);
+    const edge = dressWidth(g, item, hem);
+    const col = colour(item);
+    const seam = tint(col, -.27);
+    const outline = new Path2D("M" + -neck + " 72Q0 98 " + neck + " 72" +
+      "C" + (neck + 5) + " 72 " + shoulder + " 71.2 " + shoulder + " 79" +
+      "Q" + (shoulder + (sleeveless ? -1 : 1)) + " 95 " + chest + " 107" +
+      "Q" + waist + " 122 " + waist + " " + y + "Q" + (hip - 1) + " " + (hipY - 13) + " " + hip + " " + hipY +
+      "L" + edge + " " + hem + "Q0 " + (hem + 9) + " " + -edge + " " + hem + "L" + -hip + " " + hipY +
+      "Q" + (1 - hip) + " " + (hipY - 13) + " " + -waist + " " + y + "Q" + -waist + " 122 " + -chest + " 107" +
+      "Q" + (-shoulder + (sleeveless ? 1 : -1)) + " 95 " + -shoulder + " 79" +
+      "C" + -shoulder + " 71.2 " + (-neck - 5) + " 72 " + -neck + " 72Z");
+    fabric(ctx, outline, item);
+    ctx.save();
+    ctx.clip(outline);
+    softTone(ctx, -chest * .39, 101, chest * .56, 20, tint(col, .56), .24, -.1);
+    softTone(ctx, edge * .66, (hipY + hem) / 2, edge * .39, (hem - hipY) * .79, tint(col, -.32), .25, -.15);
+    softTone(ctx, -edge * .43, (hipY + hem) / 2, edge * .23, (hem - hipY) * .74, tint(col, .52), .20, .13);
+    shape(ctx, "M" + -waist + " " + y + "Q0 " + (y + 3.8) + " " + waist + " " + y +
+      " M" + (2 - edge) + " " + (hem - 2.8) + "Q0 " + (hem + 5) + " " + (edge - 2) + " " + (hem - 2.8), null, seam, .75);
+    ctx.restore();
+  }
+
   function ankle(g) {
     return { center: Math.max(13, g.hip * (g.female ? .515 : .56)), half: (g.female ? 3.9 : 4.45) + g.hip * .024 };
   }
@@ -338,23 +388,27 @@ const AtelierArt = (() => {
 
   function outer(ctx, g, item, worn) {
     const { cut } = item;
-    const underneath = worn.mid ? knitEase(worn.mid, worn.top) : worn.top ? ease[worn.top.fit] : 0;
-    const pad = Math.max(ease[item.fit] + 4, underneath + 3.5);
+    const cardigan = Wardrobe.isCardigan(cut);
+    const base = worn.dress || worn.top;
+    const underneath = !cardigan && worn.mid ? knitEase(worn.mid, base) + (Wardrobe.isCardigan(worn.mid.cut) ? 2 : 0) : base ? ease[base.fit] : 0;
+    const pad = Math.max(ease[item.fit] + (cardigan ? 2.4 : 4), underneath + (cardigan ? 2.6 : 3.5));
     const chest = g.chest + pad;
     const long = longCoats.includes(cut);
-    const hem = item.previewHem ?? (long ? (cut === "trench" ? 232 : 224) : cut === "peacoat" ? 181 : cut === "cardigan" ? 168 : cut === "blazer" ? 162 : 154);
+    const hem = item.previewHem ?? (long ? (cut === "trench" ? 232 : 224) : cut === "peacoat" ? 181 :
+      cut === "longcardigan" ? 213 : cardigan ? 157 : cut === "blazer" ? 162 : 154);
     const isSkirt = worn.bottom && skirtCuts.includes(worn.bottom.cut);
-    const rise = worn.bottom ? g.waist + ease[worn.bottom.fit] : g.waist;
+    const rise = worn.dress ? dressWaist(g, worn.dress).width : worn.bottom ? waistband(g, worn.bottom).width : g.waist;
     const hip = Math.max(g.hip + (worn.bottom ? ease[worn.bottom.fit] : 0) + 2, rise + pad * .48);
-    const edge = Math.max(hip, isSkirt ? skirtWidth(g, worn.bottom, hem) + 3.5 : 0) + (long ? 2.2 : 0);
+    const overDress = worn.dress && hem <= dressHem(g, worn.dress) ? dressWidth(g, worn.dress, hem) + 3.2 : 0;
+    const edge = Math.max(hip, overDress, isSkirt ? skirtWidth(g, worn.bottom, hem) + 3.5 : 0) + (long ? 2.2 : 0);
     const shoulder = g.shoulder + 2.5 + pad * .13;
     const yHip = Math.min(170, hem - 2);
     const open = !closedCuts.includes(cut);
-    const overlap = open ? 3.8 : -2.1;
+    const overlap = cardigan ? 6.1 : open ? 3.8 : -2.1;
     const neckEdge = g.neck + 1.3;
     const col = colour(item);
     const seam = tint(col, -.32);
-    arm(ctx, g, 151 + g.arm, 2.5 + pad * .48, null, item);
+    arm(ctx, g, cardigan && item.sleeve === "short" ? 111 : 151 + g.arm, (cardigan ? 1.9 : 2.5) + pad * .48, null, item);
     for (const side of [-1, 1]) {
       ctx.save();
       ctx.scale(side, 1);
@@ -365,7 +419,11 @@ const AtelierArt = (() => {
       if (["blazer", "peacoat", "coat", "trench"].includes(cut)) {
         shape(ctx, "M10 73l10 10-6 7 5 5-" + (19 - overlap) + " 17L9 85Z", tint(col, .13), seam, .86);
       }
-      if (cut === "puffer") {
+      if (cardigan) {
+        shape(ctx, "M" + (overlap + 2) + " 105V" + (hem - 2) + " M" + (overlap + 1) + " " + (hem - 3) +
+          "Q" + (edge * .54) + " " + (hem + 1) + " " + (edge - 1) + " " + (hem - 3), null, seam, 1.15);
+        for (let y = 116; y < hem - 6; y += 14) dot(ctx, overlap + 4, y, 1, seam);
+      } else if (cut === "puffer") {
         for (const y of [106, 120, 133, 146]) shape(ctx, "M" + overlap + " " + y + "Q" + (chest * .5) + " " + (y + 3) + " " + (chest - 6) + " " + y, null, seam, .85);
       } else {
         const pocketY = long ? 152 : cut === "denim" || cut === "overshirt" ? 109 : 134;
@@ -399,6 +457,21 @@ const AtelierArt = (() => {
       ctx.save();
       ctx.scale(side, 1);
       ctx.translate(center, 0);
+      if (item.cut === "sandal") {
+        shape(ctx, "M-8 281.5Q6 284 24 281Q27 284 22 287H-4Q-9 287-8 281.5Z", cloth(ctx, sole, -8, 24), tint(sole, -.25), .75);
+        fabric(ctx, "M-7 265Q-1 267 7 264L8 269Q0 273-7 270Z M-5 275Q0 272 7 273L11 280Q6 282 2 282Z " +
+          "M9 273Q15 272 21 274L23 281Q19 283 15 282Z", item);
+        dot(ctx, 5, 268, 1, tint(col, .52));
+        ctx.restore();
+        continue;
+      }
+      if (item.cut === "pumps") {
+        shape(ctx, "M-8 278L-7 286H-4l1-8Z M7 281Q15 285 25 282Q26 285 23 286H13Z", cloth(ctx, sole, -8, 26), tint(sole, -.25), .75);
+        fabric(ctx, "M-7 280Q-8 276-6 270Q-2 273 4 277Q10 279 14 275Q19 276 26 282Q23 287 12 283 " +
+          "Q5 278 1 279Q-3 282-7 280Z", item);
+        ctx.restore();
+        continue;
+      }
       const opening = boot || sneaker
         ? "Q0 " + (shaft - 2.6) + " " + width + " " + shaft + " Q" + (width - 1) + " 270 12 273"
         : "Q-1 " + (item.cut === "flat" ? 282 : 279) + " 11 274 Q15 272 18 275";
@@ -418,7 +491,7 @@ const AtelierArt = (() => {
     const col = colour(item);
     const seam = tint(col, -.3);
     if (item.category === "belt") {
-      const band = worn.bottom ? waistband(g, worn.bottom) : { width: g.waist + 2, y: 143 };
+      const band = worn.dress ? dressWaist(g, worn.dress) : worn.bottom ? waistband(g, worn.bottom) : { width: g.waist + 2, y: 143 };
       const width = band.width + .5;
       const y = band.y + 1;
       fabric(ctx, "M" + -width + " " + y + "Q0 " + (y + 4) + " " + width + " " + y + "l.7 4Q0 " +
@@ -455,7 +528,7 @@ const AtelierArt = (() => {
     }
   }
 
-  function skinBody(ctx, g, skin, showSocks) {
+  function skinBody(ctx, g, skin, shoeCut) {
     const fill = { gradient: skinPaint(ctx, skin), line: tint(skin, -.15), tone: skin };
     const { hip, waist, chest, shoulder, neck } = g;
     const foot = ankle(g);
@@ -497,12 +570,20 @@ const AtelierArt = (() => {
     skinVolume(ctx, g, skin, foot, knee);
     foundationBottom(ctx, g, crotch);
     ctx.restore();
-    if (!showSocks) return;
+    if (shoeCut === "boot") return;
+    const bare = shoeCut === "sandal" || shoeCut === "pumps";
     for (const side of [-1, 1]) {
       ctx.save();
       ctx.scale(side, 1);
       ctx.translate(foot.center, 0);
-      const width = foot.half + 1.1;
+      const width = foot.half + (bare ? 0 : 1.1);
+      if (bare) {
+        shape(ctx, "M" + -width + " " + (sockTop - 1) + "H" + width +
+          "Q" + (width - .5) + " 268 10 272Q22 273 24 280Q24 285 16 285H-4Q-8 284-7 279Z",
+          fill.gradient, null);
+        ctx.restore();
+        continue;
+      }
       shape(ctx, "M" + -width + " " + sockTop + " Q0 " + (sockTop + 2) + " " + width + " " + sockTop +
         " L" + (width - .2) + " 271 Q17 272 21 279 Q23 286 17 286H-4 Q-7 285-7 281Z", cloth(ctx, "#f1ebde", -8, 22), "#c8c1b1", .85);
       shape(ctx, "M" + (-width + .3) + " " + (sockTop + 3) + " Q0 " + (sockTop + 5) + " " + (width - .3) + " " + (sockTop + 3), null, "#d7ccba", .65);
@@ -687,15 +768,17 @@ const AtelierArt = (() => {
     const avatar = person.avatar;
     shade(ctx, 284, 85, 10);
     backHair(ctx, avatar);
-    skinBody(ctx, g, avatar.skin, worn.shoes?.cut !== "boot");
+    skinBody(ctx, g, avatar.skin, worn.shoes?.cut);
     if (worn.shoes) shoes(ctx, worn.shoes, g);
     if (worn.bottom) bottom(ctx, g, worn.bottom);
-    const exposedBelt = worn.belt && worn.bottom && !worn.mid;
-    const tuck = exposedBelt ? waistband(g, worn.bottom) : undefined;
-    if (worn.top) upper(ctx, g, worn.top, null, 0, tuck);
+    const exposedBelt = worn.belt && (worn.bottom || worn.dress) && (!worn.mid || Wardrobe.isCardigan(worn.mid.cut));
+    const tuck = exposedBelt && worn.bottom ? waistband(g, worn.bottom) : undefined;
+    if (worn.dress) dress(ctx, g, worn.dress);
+    else if (worn.top) upper(ctx, g, worn.top, null, 0, tuck);
     else if (g.female) foundationTop(ctx, g);
     if (exposedBelt) accessory(ctx, g, worn.belt, worn);
-    if (worn.mid) upper(ctx, g, worn.mid, worn.top, knitEase(worn.mid, worn.top) - ease[worn.mid.fit]);
+    if (worn.mid && Wardrobe.isCardigan(worn.mid.cut)) outer(ctx, g, worn.mid, worn);
+    else if (worn.mid) upper(ctx, g, worn.mid, worn.top, knitEase(worn.mid, worn.top || worn.dress) - ease[worn.mid.fit]);
     if (worn.necklace && !worn.layer) accessory(ctx, g, worn.necklace, worn);
     if (worn.layer) outer(ctx, g, worn.layer, worn);
     if (worn.necklace && worn.layer && !closedCuts.includes(worn.layer.cut)) accessory(ctx, g, worn.necklace, worn);
@@ -706,11 +789,16 @@ const AtelierArt = (() => {
 
   function thumbnail(canvas, item) {
     const ctx = context(canvas, 180, 150);
-    const g = geometry({ figure: "male" });
     const key = item.category;
+    const g = geometry({ figure: key === "dress" ? "female" : "male" });
     ctx.translate(90, 0);
     shade(ctx, 133, 58, 8);
-    if (key === "top" || key === "mid") {
+    if (key === "mid" && Wardrobe.isCardigan(item.cut)) {
+      const scale = item.cut === "longcardigan" ? .75 : 1.12;
+      ctx.translate(0, 18 - 70 * scale);
+      ctx.scale(scale, scale);
+      outer(ctx, g, item, {});
+    } else if (key === "top" || key === "mid") {
       ctx.translate(0, -64);
       ctx.scale(1.23, 1.23);
       upper(ctx, g, item);
@@ -720,6 +808,11 @@ const AtelierArt = (() => {
       ctx.translate(0, 74 - ((143 + hem) / 2) * scale);
       ctx.scale(scale, scale);
       bottom(ctx, g, item);
+    } else if (key === "dress") {
+      const scale = 111 / (dressHem(g, item) - 72);
+      ctx.translate(0, 14 - 72 * scale);
+      ctx.scale(scale, scale);
+      dress(ctx, g, item);
     } else if (key === "layer") {
       const scale = longCoats.includes(item.cut) ? .72 : item.cut === "peacoat" ? .96 : 1.17;
       ctx.translate(0, 17 - 72 * scale);

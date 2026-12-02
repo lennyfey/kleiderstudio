@@ -10,6 +10,7 @@ const FittingRoom = (() => {
     top: ["chest", "waist", "arm"],
     mid: ["chest", "waist", "arm"],
     bottom: ["waist", "hip", "inseam"],
+    dress: ["chest", "waist", "hip", "arm", "length"],
     layer: ["chest", "waist", "hip", "arm", "length"],
     shoes: ["foot"]
   };
@@ -46,15 +47,15 @@ const FittingRoom = (() => {
     const { cut, color, custom, fit, dimensions } = entry();
     const length = dimensions.length?.centimeters;
     const height = current.measures.height;
-    const previewHem = draft.category === "layer" && height && length >= limits.length[0] && length <= limits.length[1]
-      ? bound(74 + length * 265 / height, 153, 245)
+    const previewHem = ["layer", "dress"].includes(draft.category) && height && length >= limits.length[0] && length <= limits.length[1]
+      ? bound(74 + length * 265 / height, draft.category === "dress" ? 183 : 153, draft.category === "dress" ? 272 : 245)
       : undefined;
     const texture = draft.useTexture ? draft.texture : null;
     const customColor = texture ? draft.average : color === "custom" ? custom : "";
     return {
       name: W.slots[draft.category].cuts[cut], category: draft.category, cut,
       color: color === "custom" ? "grey" : color, customColor,
-      colorName: texture ? "Ton aus Referenzbild" : "", fit, style: "casual",
+      colorName: texture ? "Ton aus Referenzbild" : "", fit, styles: ["casual"],
       pattern: "solid", accent: "#eedfcb", texture, previewHem
     };
   }
@@ -107,8 +108,7 @@ const FittingRoom = (() => {
 
   function drawFit() {
     const item = garment();
-    const worn = W.outfit(current);
-    worn[item.category] = item;
+    const worn = W.withPiece(W.outfit(current), item.category, item);
     const canvas = $("fit-avatar");
     canvas.setAttribute("aria-label", current.name + " probiert " + item.name +
       (item.texture ? " mit einem Muster aus dem Foto an." : " in " + W.itemColor(item).name + " an."));

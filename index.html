@@ -102,7 +102,10 @@
           </div>
           <div class="categories" id="studio-categories" role="group" aria-label="Kleidungskategorie"></div>
           <div class="studio-tools">
-            <div class="style-select"><span data-icon="sliders"></span><select id="target-style" aria-label="Gewünschter Stil"></select></div>
+            <details class="style-select">
+              <summary><span data-icon="sliders"></span><span id="target-style-label">Alle Stile</span></summary>
+              <div id="target-style" class="style-choices" role="group" aria-label="Gewünschte Stile"></div>
+            </details>
             <label class="switch-line"><input type="checkbox" id="match-only"><span class="switch-track"></span><span>Nur passende</span></label>
           </div>
           <label class="search studio-search"><span data-icon="search"></span><input id="studio-search" type="search" autocomplete="off" maxlength="100" placeholder="In dieser Kategorie suchen …" aria-label="In dieser Kategorie suchen"></label>
@@ -129,6 +132,8 @@
         <div class="catalog-tools">
           <label class="search"><span data-icon="search"></span><input id="catalog-search" type="search" autocomplete="off" maxlength="100" placeholder="Teile suchen …" aria-label="Teile suchen"></label>
           <select id="catalog-category" aria-label="Kategorie filtern"></select>
+          <select id="catalog-order" aria-label="Teile sortieren"><option value="default">Reihenfolge im Schrank</option><option value="recent">Zuletzt hinzugefügt</option></select>
+          <button type="button" class="button" id="catalog-favorites" data-action="filter-favorites" aria-pressed="false"><span data-icon="star"></span>Favoriten</button>
         </div>
         <p class="filter-note catalog-summary" id="catalog-results" role="status" hidden></p>
         <div class="garment-grid catalog-grid" id="catalog-items"></div>
