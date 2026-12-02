@@ -397,7 +397,7 @@ const Wardrobe = (() => {
   }
 
   const showsCollar = (top, mid) => top && ["shirt", "blouse", "polo"].includes(top.cut) && !["hoodie", "turtleneck"].includes(mid?.cut);
-  const coveredByKnit = (top, mid) => top && mid && mid.cut !== "vest" && !isCardigan(mid.cut) && !showsCollar(top, mid);
+  const coveredByKnit = (top, mid) => top && mid && mid.cut !== "vest" && !showsCollar(top, mid);
 
   function pair(a, b) {
     const parts = Object.fromEntries([[a.category, a], [b.category, b]]);
@@ -409,7 +409,7 @@ const Wardrobe = (() => {
     let layerReason = "";
     if (mid && isCardigan(mid.cut) && (top || dress)) {
       layerScore = 2;
-      layerReason = "Der offene Cardigan lässt " + (dress ? "das Kleid" : "das Oberteil") + " sichtbar.";
+      layerReason = "Der Cardigan liegt geschlossen über " + (dress ? "dem Kleid" : "dem Oberteil") + ".";
     } else if (top && mid) {
       layerScore = 2;
       layerReason = showsCollar(top, mid)
@@ -457,8 +457,10 @@ const Wardrobe = (() => {
     const pairs = visible.flatMap((item, i) => visible.slice(i + 1).map((other) => pair(item, other)));
     const fitConcern = pairs.find((entry) => entry.fitConcern);
     if (fitConcern) return { title: "Passform prüfen", body: fitConcern.reason };
-    if (worn.belt && (worn.bottom || worn.dress) && worn.mid && !isCardigan(worn.mid.cut)) {
-      return { title: "Gürtel unter dem Pullover", body: "Der Pullover bedeckt Gürtel und Schnalle. Ohne Pullover sitzt der Gürtel sichtbar am Bund." };
+    if (worn.belt && (worn.bottom || worn.dress) && worn.mid) {
+      return isCardigan(worn.mid.cut)
+        ? { title: "Gürtel unter dem Cardigan", body: "Der geschlossene Cardigan bedeckt Gürtel und Schnalle." }
+        : { title: "Gürtel unter dem Pullover", body: "Der Pullover bedeckt Gürtel und Schnalle. Ohne Pullover sitzt der Gürtel sichtbar am Bund." };
     }
     if (targetStyles.length && visible.some((item) => styleMatch(item.styles, targetStyles) < 0)) {
       return { title: "Stil abstimmen", body: "Mindestens ein Teil passt wenig zur Auswahl „" + styleNames(targetStyles) + "“. „Nur passende“ hilft bei der Suche nach Alternativen." };

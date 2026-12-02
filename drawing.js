@@ -403,8 +403,9 @@ const AtelierArt = (() => {
     const edge = Math.max(hip, overDress, isSkirt ? skirtWidth(g, worn.bottom, hem) + 3.5 : 0) + (long ? 2.2 : 0);
     const shoulder = g.shoulder + 2.5 + pad * .13;
     const yHip = Math.min(170, hem - 2);
-    const open = !closedCuts.includes(cut);
-    const overlap = cardigan ? 6.1 : open ? 3.8 : -2.1;
+    const open = !cardigan && !closedCuts.includes(cut);
+    const overlap = open ? 3.8 : -2.1;
+    const neckline = cardigan ? 97 : 104;
     const neckEdge = g.neck + 1.3;
     const col = colour(item);
     const seam = tint(col, -.32);
@@ -415,14 +416,13 @@ const AtelierArt = (() => {
       fabric(ctx, "M" + neckEdge + " 70 C" + (neckEdge + 8) + " 70.8 " + shoulder + " 71 " + shoulder + " 80 Q" + (shoulder + 1) + " 97 " + chest +
         " 110 Q" + (chest - 5) + " 129 " + (rise + pad * .56) + " 140 Q" + hip + " 153 " + hip + " " + yHip +
         " L" + edge + " " + hem + " Q" + (edge * .35) + " " + (hem + 4) + " " + overlap + " " + (hem + 1.5) + " L" +
-        overlap + " 104 Z", item);
+        overlap + " " + neckline + " Z", item);
       if (["blazer", "peacoat", "coat", "trench"].includes(cut)) {
         shape(ctx, "M10 73l10 10-6 7 5 5-" + (19 - overlap) + " 17L9 85Z", tint(col, .13), seam, .86);
       }
       if (cardigan) {
-        shape(ctx, "M" + (overlap + 2) + " 105V" + (hem - 2) + " M" + (overlap + 1) + " " + (hem - 3) +
+        shape(ctx, "M2 " + (hem - 3) +
           "Q" + (edge * .54) + " " + (hem + 1) + " " + (edge - 1) + " " + (hem - 3), null, seam, 1.15);
-        for (let y = 116; y < hem - 6; y += 14) dot(ctx, overlap + 4, y, 1, seam);
       } else if (cut === "puffer") {
         for (const y of [106, 120, 133, 146]) shape(ctx, "M" + overlap + " " + y + "Q" + (chest * .5) + " " + (y + 3) + " " + (chest - 6) + " " + y, null, seam, .85);
       } else {
@@ -434,7 +434,11 @@ const AtelierArt = (() => {
       }
       ctx.restore();
     }
-    if (!open && cut !== "peacoat") {
+    if (cardigan) {
+      shape(ctx, "M-2.2 " + neckline + "Q0 " + (neckline + 1.5) + " 2.2 " + neckline +
+        "V" + (hem + 1) + "Q0 " + (hem + 1.9) + " -2.2 " + (hem + 1) + "Z", cloth(ctx, col, -3, 5), seam, .55);
+      for (let y = neckline + 7; y < hem - 5; y += 13) dot(ctx, .15, y, 1.2, tint(col, -.44));
+    } else if (!open && cut !== "peacoat") {
       shape(ctx, "M0 105V" + hem, null, seam, .8);
       if (cut === "trench") {
         const waist = rise + pad * .56;
@@ -771,7 +775,7 @@ const AtelierArt = (() => {
     skinBody(ctx, g, avatar.skin, worn.shoes?.cut);
     if (worn.shoes) shoes(ctx, worn.shoes, g);
     if (worn.bottom) bottom(ctx, g, worn.bottom);
-    const exposedBelt = worn.belt && (worn.bottom || worn.dress) && (!worn.mid || Wardrobe.isCardigan(worn.mid.cut));
+    const exposedBelt = worn.belt && (worn.bottom || worn.dress) && !worn.mid;
     const tuck = exposedBelt && worn.bottom ? waistband(g, worn.bottom) : undefined;
     if (worn.dress) dress(ctx, g, worn.dress);
     else if (worn.top) upper(ctx, g, worn.top, null, 0, tuck);

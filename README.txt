@@ -1,5 +1,5 @@
 KLEIDERSTUDIO
-Version 1.2.0
+Version 1.2.1
 
 LOKAL STARTEN
 Den ganzen Ordner entpacken und index.html in einem aktuellen Desktop-Browser
@@ -69,6 +69,7 @@ fehlerhafte Zeilen überspringt die App. Die Datei bleibt auf deinem Gerät.
 SCHICHTEN UND ACCESSOIRES
 Wähle ein Hemd unter „Oberteile“, einen Pullover unter „Pullover“ und eine
 Jacke unter „Jacken“. Kurze und lange Cardigans findest du unter „Pullover“.
+Beide Schnitte werden an der Figur mit geschlossener Knopfleiste gezeigt.
 Minikleider, Midikleider und Maxikleider findest du unter „Kleider“. Ein
 Kleid ersetzt beim Anziehen das Ober- und Unterteil. Ärmel wählst du beim
 Erfassen separat. Unter „Accessoires“ kannst du Tasche, Gürtel, Uhr und
