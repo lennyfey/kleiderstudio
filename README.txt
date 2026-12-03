@@ -1,5 +1,5 @@
 KLEIDERSTUDIO
-Version 1.2.1
+Version 1.3.0
 
 LOKAL STARTEN
 Den ganzen Ordner entpacken und index.html in einem aktuellen Desktop-Browser
@@ -40,7 +40,7 @@ Körpermaße ändern, Beispielteile entfernen und beide Profile als JSON sichern
 jeweilige Adresse. Für den Wechsel von der Datei-Adresse zu GitHub Pages,
 einen Browserwechsel oder ein zweites Handy exportiere und importiere die
 Sicherung. Der bestätigte Import ersetzt beide Profile.
-Sicherungen der Versionen 1 bis 5 werden übernommen. Alte Pullover und
+Sicherungen der Versionen 1 bis 6 werden übernommen. Alte Pullover und
 Cardigans ziehen in die Kategorie „Pullover“ um, auch in gespeicherten
 Looks. War in einem Look bereits ein Pullover unter einem Cardigan
 angezogen, behält der Look den Pullover. Der Cardigan bleibt im Schrank.
@@ -62,6 +62,8 @@ Farbnamen aus der App oder Hex-Farben wie #6B344C. Weitere Spalten sind
 optional, etwa Stil, Ärmel, Passform, Muster, Sohlenfarbe und Wetterschutz.
 Mehrere Stile trennst du in derselben Zelle mit einem Komma, etwa
 Smart Casual, Elegant. Die Ärmelspalte gilt für Kleider und Cardigans.
+Die Stoffzusammensetzung gibst du etwa als 95 % Baumwolle + 5 % Elasthan ein.
+Wert und Zustand sind optional.
 Die Vorschau listet neue Teile, Duplikate und Zeilenfehler. Erst „Teile
 übernehmen“ ergänzt den Schrank des aktiven Profils. Doppelte und
 fehlerhafte Zeilen überspringt die App. Die Datei bleibt auf deinem Gerät.
@@ -89,6 +91,17 @@ speichern“ legst du ein weiteres Teil an. Der Stern markiert Favoriten.
 hinzugefügt“ zeigt neue Einträge zuerst. Erfassungsdaten werden ab
 Version 1.2.0 gespeichert.
 
+MATERIAL, ZUSTAND UND WERT
+Erfasse unter „Material, Zustand und Wert“ jede Faser mit ihrem Anteil.
+Die Anteile ergeben gemeinsam 100 %. Bio-Baumwolle ist separat auswählbar.
+Den Euro-Wert und den aktuellen Zustand kannst du optional ergänzen.
+Bei Vorschlägen fließt der Stoffmix ein. Unter einem Pullover bevorzugt die
+App ein leichtes Shirt gegenüber einem Leinenhemd, wenn beides gut passt.
+Bei einem Polyesterteil direkt auf der Haut kann ein Pflegehinweis
+erscheinen. Die Untersuchung, auf die sich der Hinweis stützt, vergleicht
+Sportshirts aus Polyester und Baumwolle nach körperlicher Belastung.
+https://pubmed.ncbi.nlm.nih.gov/25128346/
+
 ANLASS, DRESSCODE UND LOOK BESTÄTIGEN
 Wähle oben bei der Figur einen Anlass wie Office, Strand, Gala, Tagung,
 Dinner oder Hochzeit. Der Dresscode wird dafür automatisch vorgeschlagen.
@@ -98,11 +111,14 @@ kombiniert die vorhandenen Teile nach Anlass, Dresscode, Farben und Wetter.
 Varianten aufgebraucht sind, kann ein früherer Vorschlag wieder erscheinen.
 Der Verlauf der letzten 36 Vorschläge und die Einstellungen bleiben pro
 Profil gespeichert. Über „Teile fixieren“ behältst du bestimmte angezogene
-Teile bei weiteren Vorschlägen.
+Teile bei weiteren Vorschlägen. Über „Teile ausschließen“ überspringst du
+ausgewählte Kleidungsstücke oder Accessoires bei neuen Vorschlägen.
 „Look bestätigen“ öffnet die Übersicht mit den tatsächlich angezogenen
 Kleidungsstücken, Schuhen und Accessoires. Das gilt auch für manuell
 zusammengestellte Looks. Aus der Übersicht kannst du den Look in „Looks“
 speichern und später mit seinem Anlass und Dresscode wieder anziehen.
+Unter „Looks“ kannst du über „Bearbeiten“ einzelne Teile austauschen oder
+entfernen und die Änderung direkt am gespeicherten Look sichern.
 
 KLEIDUNG AUS FOTOS ERFASSEN
 Wähle im Studio oder im Schrank „Aus Foto“. Fotografiere ein einzelnes Teil

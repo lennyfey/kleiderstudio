@@ -17,7 +17,10 @@ const ExcelInventory = (() => {
     { key: "warmth", label: "Wärme" },
     { key: "protection", label: "Wetterschutz" },
     { key: "colorName", label: "Farbname" },
-    { key: "sleeve", label: "Ärmel", aliases: ["Ärmellänge"] }
+    { key: "sleeve", label: "Ärmel", aliases: ["Ärmellänge"] },
+    { key: "composition", label: "Stoffzusammensetzung", aliases: ["Material", "Materialzusammensetzung"] },
+    { key: "value", label: "Wert (€)", aliases: ["Kleidungswert", "Preis"] },
+    { key: "condition", label: "Zustand" }
   ];
 
   const text = (value) => String(value ?? "").trim();
@@ -39,6 +42,10 @@ const ExcelInventory = (() => {
   cuts.dress.set("medikleid", "midi");
   cuts.shoes.set("sandale", "sandal");
   const colors = lookup(palette);
+  const fibers = lookup(W.fibers);
+  fibers.set("nylon", "polyamide");
+  fibers.set("acryl", "acrylic");
+  fibers.set("spandex", "elastane");
   const styles = lookup(W.styles);
   const sleeves = lookup(W.sleeves);
   sleeves.set("kurz", "short");
@@ -47,7 +54,8 @@ const ExcelInventory = (() => {
     ["fit", lookup(W.fits), "regular", "Passform"],
     ["pattern", lookup(W.patterns), "solid", "Muster"],
     ["warmth", lookup(Weather.warmth), "auto", "Wärme"],
-    ["protection", lookup(Weather.protection), "unknown", "Wetterschutz"]
+    ["protection", lookup(Weather.protection), "unknown", "Wetterschutz"],
+    ["condition", lookup(W.garmentConditions), "unknown", "Zustand"]
   ];
 
   function validateArchive(data) {
@@ -96,6 +104,17 @@ const ExcelInventory = (() => {
     return key ? W.colors[key].hex : "";
   }
 
+  function composition(value) {
+    if (!value) return [];
+    const parts = value.split(/\s*(?:[+;·]|(?<!\d),)\s*/).map((part) => {
+      const match = /^(\d+(?:[.,]\d{1,2})?)\s*%\s*(.+)$/.exec(part.trim());
+      return match && { fiber: fibers.get(fold(match[2])), percent: W.parseDecimal(match[1]) };
+    });
+    if (!W.validComposition(parts))
+      throw new Error("Stoffzusammensetzung prüfen. Gib jede Faser einmal an und ergänze insgesamt 100 %, etwa 95 % Baumwolle + 5 % Elasthan.");
+    return parts;
+  }
+
   function clothing(cells) {
     const value = (key) => text(cells[key]?.v);
     if (Object.values(cells).some((cell) => cell.f || cell.F || cell.t === "e"))
@@ -133,6 +152,9 @@ const ExcelInventory = (() => {
       item[key] = raw ? choices.get(fold(raw)) : fallback;
       if (!item[key]) throw new Error(label + " ist unbekannt. Prüfe die Werte in der Vorlage.");
     }
+    item.composition = composition(value("composition"));
+    item.valueCents = W.parseValue(value("value"));
+    if (!W.validValue(item.valueCents)) throw new Error("Wert muss ein Euro-Betrag ab 0 mit höchstens zwei Nachkommastellen sein.");
     const accent = value("accent");
     if (accent) {
       item.accent = tone(accent);

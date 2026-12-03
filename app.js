@@ -39,6 +39,7 @@
     update: "M20 6v5h-5m5 0a8 8 0 1 0-1.6 6.7",
     camera: "M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
     lock: "M5 10h14v10H5zM8 10V7a4 4 0 1 1 8 0v3m-4 4v2",
+    ban: "M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0ZM6 6l12 12",
     device: "M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm3 17h2",
     cloud: "M7 18a4.5 4.5 0 1 1-.55-8.96A5.5 5.5 0 0 1 17 9.5a4.25 4.25 0 0 1 0 8.5H7Zm-3-14v2m-2 0 2 2m5-5-1 2",
     close: "m6 6 12 12M18 6 6 18"
@@ -274,6 +275,9 @@
     showText("look-feedback", suggestionNotes.get(profile.id) || "");
     $("fix-pieces").hidden = !W.mainKeys.some((key) => worn[key]);
     $("fixed-label").textContent = fixed.size ? countLabel(fixed.size, "Teil fixiert", "Teile fixiert") : "Teile fixieren";
+    $("exclude-pieces").hidden = profile.items.length === 0;
+    $("excluded-label").textContent = profile.plan.excluded.length
+      ? countLabel(profile.plan.excluded.length, "Teil ausgeschlossen", "Teile ausgeschlossen") : "Teile ausschließen";
     $("weather-tip").hidden = !weather;
     $("weather-advice").textContent = Weather.advice(profile.weather, worn);
     $("undo-outfit").hidden = !outfitUndo.has(profile.id);
@@ -286,12 +290,15 @@
     renderStudioItems(profile, worn);
     const tip = W.outfitTip(worn, profile.targetStyles);
     $("style-tip").innerHTML = '<span class="tip-icon">' + icon("sparkles") + "</span><div><strong>" +
-      esc(tip.title) + "</strong><p>" + esc(tip.body) + "</p></div>";
+      esc(tip.title) + "</strong><p>" + esc(tip.body) + "</p>" +
+      (tip.source ? '<a class="tip-source" href="' + esc(tip.source) + '" target="_blank" rel="noopener noreferrer">Studie zum Textilgeruch</a>' : "") +
+      "</div>";
   }
 
   function renderStudioItems(profile, worn = W.outfit(profile)) {
     const items = profile.items.filter((item) => group(item.category) === category);
     const query = $("studio-search").value.trim();
+    const excluded = new Set(profile.plan.excluded);
     const candidates = items.filter(W.searchFor(query)).map((item) => ({
       item, match: W.rate(item, worn, profile.targetStyles, profile.weather), chosen: item.id === profile.pieces[item.category]
     }));
@@ -300,6 +307,7 @@
     const grid = $("studio-items");
     grid.innerHTML = visible.map(({ item, match, chosen }) => {
       const flag = chosen ? '<span class="card-flag chosen">' + icon("check") + "Angezogen</span>" :
+        excluded.has(item.id) ? '<span class="card-flag excluded">' + icon("ban") + "Ausgeschlossen</span>" :
         match.compatible && match.relevant ? '<span class="card-flag">' + (match.weatherScore >= 2.3
           ? icon("cloud") + "Fürs Wetter" : icon("check") + "Passt") + "</span>" : "";
       return '<button type="button" class="garment" data-action="wear" data-id="' + item.id +
@@ -405,7 +413,10 @@
         '" data-id="' + item.id + '" title="' + title + '" aria-label="' + esc(label) + '"' + toggle + ">" + icon(symbol) + "</button>";
       const date = recent && item.addedAt ? '<time class="garment-date" datetime="' + new Date(item.addedAt).toISOString() + '">' +
         dateLabel.format(item.addedAt) + "</time>" : "";
-      return '<article class="garment">' + garmentArt(item) + garmentCopy(item) + date + '<div class="catalog-actions">' +
+      const meta = [W.compositionText(item.composition), W.valueText(item.valueCents),
+        item.condition !== "unknown" ? W.garmentConditions[item.condition] : ""].filter(Boolean).join(" · ");
+      return '<article class="garment">' + garmentArt(item) + garmentCopy(item) + (meta ? '<small class="garment-meta">' +
+        esc(meta) + "</small>" : "") + date + '<div class="catalog-actions">' +
         action("edit-item", "edit", "Bearbeiten: " + item.name, "Bearbeiten") +
         action("duplicate-item", "copy", item.name + " duplizieren", "Duplizieren") +
         action("favorite-item", "star", "Favorit: " + item.name, "Favorit", ' aria-pressed="' + item.favorite + '"') +
@@ -431,8 +442,8 @@
         '" aria-hidden="true"></canvas></div><h3>' + esc(look.name) + "</h3>" +
         (context ? '<p class="saved-look-context">' + esc(context) + "</p>" : "") + '<p class="look-details">' + esc(names) +
         '</p><div class="look-actions"><button class="button primary" type="button" data-action="load-look" data-id="' + look.id + '">' +
-        icon("shirt") + 'Anziehen</button><button class="icon-button" type="button" data-action="rename-look" data-id="' + look.id +
-        '" aria-label="' + esc(look.name + " umbenennen") + '">' + icon("edit") +
+        icon("shirt") + 'Anziehen</button><button class="button" type="button" data-action="edit-look" data-id="' + look.id +
+        '" aria-label="' + esc("Bearbeiten: " + look.name) + '">' + icon("edit") + 'Bearbeiten' +
         '</button><button class="icon-button" type="button" data-action="delete-look" data-id="' + look.id +
         '" aria-label="' + esc(look.name + " löschen") + '">' + icon("trash") + "</button></div></article>";
     }).join("");
@@ -571,6 +582,8 @@
     key + '"' + (selected.includes(key) ? " checked" : "") + "><span>" + label + "</span></label>").join("");
 
   const colorInput = (name, value) => '<input type="color" name="' + name + '" value="' + value + '">';
+  const decimalInput = (name, value, placeholder = "") => '<input name="' + name + '" inputmode="decimal" value="' +
+    esc(value) + '" placeholder="' + esc(placeholder) + '" maxlength="18">';
   const editorColors = { ...colorNames, custom: "Eigener Farbton" };
   const soleColors = { auto: "Standard", ...editorColors };
 
@@ -598,6 +611,60 @@
       ...(soleColor ? { soleColor } : {}),
       ...(sleeve ? { sleeve } : {})
     };
+  }
+
+  function materialRow({ fiber = "", percent = "" } = {}) {
+    return '<div class="material-row">' +
+      field("Faser", select("fiber", { "": "Faser wählen", ...W.fibers }, fiber)) +
+      field("Anteil (%)", decimalInput("percent", String(percent).replace(".", ","))) +
+      '<button class="icon-button" type="button" data-remove-fiber aria-label="Faserzeile entfernen">' + icon("close") + "</button></div>";
+  }
+
+  function materialFields(item) {
+    const composition = item?.composition || [];
+    const amount = item?.valueCents != null ? (item.valueCents / 100).toFixed(2).replace(".", ",") : "";
+    return '<details class="editor-weather material-details" id="material-details"' +
+      (composition.length || amount || (item?.condition && item.condition !== "unknown") ? " open" : "") +
+      '><summary>Material, Zustand und Wert</summary><div class="material-details-body"><fieldset class="composition-fields">' +
+      '<legend>Stoffzusammensetzung</legend><div id="material-rows">' + composition.map(materialRow).join("") + "</div>" +
+      '<div class="material-actions"><button type="button" class="button" id="add-fiber">' + icon("plus") + "Faser hinzufügen</button>" +
+      '<output id="fiber-total"></output></div></fieldset><div class="fields-pair">' +
+      field("Zustand", select("condition", W.garmentConditions, item?.condition || "unknown")) +
+      field("Wert (€)", decimalInput("value", amount, "z. B. 49,90")) + "</div></div></details>";
+  }
+
+  function compositionFromForm(form) {
+    const percentages = form.getAll("percent");
+    return form.getAll("fiber").map((fiber, index) => ({ fiber, percent: W.parseDecimal(percentages[index]) }));
+  }
+
+  function watchMaterialFields() {
+    const rows = $("material-rows");
+    const add = $("add-fiber");
+    const limit = Object.keys(W.fibers).length;
+    const total = () => [...rows.querySelectorAll('input[name="percent"]')].reduce((sum, input) => {
+      const percent = W.parseDecimal(input.value);
+      return sum + (Number.isFinite(percent) ? Math.round(percent * 100) : 0);
+    }, 0) / 100;
+    const refresh = () => {
+      add.disabled = rows.childElementCount >= limit;
+      $("fiber-total").textContent = rows.childElementCount ? String(total()).replace(".", ",") + " von 100 %" : "";
+    };
+    add.addEventListener("click", () => {
+      const remaining = Math.round((100 - total()) * 100) / 100;
+      rows.insertAdjacentHTML("beforeend", materialRow({ percent: remaining > 0 ? remaining : "" }));
+      refresh();
+      rows.lastElementChild.querySelector("select").focus();
+    });
+    rows.addEventListener("click", (event) => {
+      const remove = event.target.closest("[data-remove-fiber]");
+      if (!remove) return;
+      remove.closest(".material-row").remove();
+      refresh();
+      add.focus();
+    });
+    rows.addEventListener("input", refresh);
+    refresh();
   }
 
   const photoPicker = '<input type="file" id="garment-file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" hidden>';
@@ -703,7 +770,8 @@
         '<div id="custom-sole">' + field("Eigener Sohlenton", colorInput("customSole", seed?.soleColor || "#f1eee4")) + "</div></div>" +
         (photoResult
           ? '<details class="editor-weather"><summary>Passform, Stil und Wetter</summary>' + fitAndStyle + weatherFields + "</details>"
-          : '<details class="editor-weather"><summary>Wärme und Wetterschutz</summary>' + weatherFields + "</details>") + photoOption +
+          : '<details class="editor-weather"><summary>Wärme und Wetterschutz</summary>' + weatherFields + "</details>") +
+        materialFields(seed) + photoOption +
         (item ? '<p id="category-change-note" class="filter-note" role="status" hidden></p>' : ""),
       async run(form) {
         const values = garmentFromForm(form);
@@ -715,6 +783,16 @@
           !W.validHex(accent) || (customColor && !W.validHex(customColor)) ||
           (values.soleColor && !W.validHex(values.soleColor)) || colorName.length > 30) {
           return "Prüfe Kategorie, Schnitt, Farbe, Muster und Stil.";
+        }
+        const composition = compositionFromForm(form);
+        const valueCents = W.parseValue(form.get("value"));
+        const condition = form.get("condition");
+        const validComposition = W.validComposition(composition);
+        if (!validComposition || !W.validValue(valueCents)) {
+          $("material-details").open = true;
+          return !validComposition
+            ? "Wähle jede Faser einmal und gib Anteile an, die zusammen 100 % ergeben."
+            : "Gib einen Euro-Betrag ab 0 mit höchstens zwei Nachkommastellen ein.";
         }
         if (!item && current().items.length >= W.MAX_ITEMS) return "Dieser Kleiderschrank enthält bereits 300 Teile.";
         const keep = form.has("keepPhoto");
@@ -735,7 +813,8 @@
           const existing = item && profile.items.find((entry) => entry.id === item.id);
           if (item && !existing) throw new Error("Das Kleidungsstück wurde entfernt.");
           if (!item && profile.items.length >= W.MAX_ITEMS) throw new Error("Dieser Kleiderschrank enthält bereits 300 Teile.");
-          const saved = { id: item?.id || W.newId(), ...values, demo: false, favorite: existing?.favorite ?? false,
+          const saved = { id: item?.id || W.newId(), ...values, composition, valueCents, condition,
+            demo: false, favorite: existing?.favorite ?? false,
             addedAt: existing ? existing.addedAt : Date.now() };
           if (photoId) saved.photo = photoId;
           if (item) {
@@ -762,6 +841,7 @@
       }
     });
     const form = $("editor-form");
+    watchMaterialFields();
     if (photoResult) watchPhoto();
     const categoryInput = form.elements.category;
     const cutInput = form.elements.cut;
@@ -862,7 +942,8 @@
     const overCapacity = count > available;
     const list = (items) => '<ul class="excel-preview-list" role="list">' + items.map((item) =>
       '<li><strong>' + esc(item.name) + '</strong><small>' +
-      esc([W.slots[item.category].cuts[item.cut], W.sleeves[item.sleeve], W.itemColor(item).name, W.styleNames(item.styles)].filter(Boolean).join(" · ")) +
+      esc([W.slots[item.category].cuts[item.cut], W.sleeves[item.sleeve], W.itemColor(item).name, W.styleNames(item.styles),
+        W.compositionText(item.composition), W.valueText(item.valueCents)].filter(Boolean).join(" · ")) +
       '</small></li>').join("") + '</ul>';
     const skipped = [
       preview.duplicates ? countLabel(preview.duplicates, "Duplikat", "Duplikate") : "",
@@ -1038,9 +1119,16 @@
       '><span><small>' + W.slots[item.category].short + "</small><strong>" + esc(item.name) + "</strong></span></label>").join("");
     openEditor({
       title: "Teile fixieren", submit: "Übernehmen",
-      fields: "<p>Fixierte Teile bleiben beim nächsten Vorschlag angezogen.</p>" + '<div class="fix-list">' + choices + "</div>",
+      fields: "<p>Fixierte Teile bleiben beim nächsten Vorschlag angezogen. Fixieren hebt einen Ausschluss auf.</p>" +
+        '<div class="fix-list">' + choices + "</div>",
       async run(form) {
-        const error = await commit((draft) => { current(draft).plan.fixed = form.getAll("fixed"); });
+        const error = await commit((draft) => {
+          const owner = current(draft);
+          if (owner.id !== profile.id) throw new Error("Öffne die Auswahl erneut für das gewünschte Profil.");
+          const { plan } = owner;
+          plan.fixed = form.getAll("fixed");
+          plan.excluded = plan.excluded.filter((id) => !plan.fixed.includes(id));
+        });
         if (!error) {
           suggestionNotes.delete(profile.id);
           render();
@@ -1050,25 +1138,113 @@
     });
   }
 
+  function excludePieces(profile) {
+    const excluded = new Set(profile.plan.excluded);
+    const fixed = new Set(profile.plan.fixed);
+    openEditor({
+      title: "Teile ausschließen", submit: "Übernehmen", keepPosition: true,
+      fields: '<p>Markierte Teile werden bei Look-Vorschlägen übersprungen. Ein Ausschluss hebt eine Fixierung auf.</p>' +
+        '<label class="search"><span>' + icon("search") +
+        '</span><input id="exclude-search" type="search" maxlength="100" placeholder="Teile suchen …" aria-label="Teile suchen"></label>' +
+        '<p id="exclude-count" class="selection-count" role="status"></p><div id="exclude-list" class="fix-list exclude-list"></div>',
+      async run() {
+        const error = await commit((draft) => {
+          const owner = current(draft);
+          if (owner.id !== profile.id) throw new Error("Öffne die Auswahl erneut für das gewünschte Profil.");
+          owner.plan.excluded = [...excluded];
+          owner.plan.fixed = owner.plan.fixed.filter((id) => !excluded.has(id));
+        });
+        if (!error) {
+          suggestionNotes.delete(profile.id);
+          render();
+          announce("Ausschlüsse gespeichert.");
+        }
+        return error;
+      }
+    });
+    const search = $("exclude-search");
+    const list = $("exclude-list");
+    const updateCount = () => {
+      $("exclude-count").textContent = countLabel(excluded.size, "Teil ausgeschlossen", "Teile ausgeschlossen");
+    };
+    const showChoices = () => {
+      const items = profile.items.filter(W.searchFor(search.value));
+      list.innerHTML = items.map((item) => '<label class="fix-choice"><input type="checkbox" value="' + item.id + '"' +
+        (excluded.has(item.id) ? " checked" : "") + '><span><small>' + W.slots[item.category].short +
+        (fixed.has(item.id) && !excluded.has(item.id) ? " · Fixiert" : "") + "</small><strong>" + esc(item.name) +
+        "</strong></span></label>").join("") || '<p class="filter-note">Keine Teile gefunden.</p>';
+    };
+    list.addEventListener("change", (event) => {
+      const { checked, value } = event.target;
+      if (checked) excluded.add(value);
+      else excluded.delete(value);
+      updateCount();
+    });
+    search.addEventListener("input", showChoices);
+    showChoices();
+    updateCount();
+  }
+
   function lookEditor(look) {
     const profile = current();
     if (!look && profile.looks.length >= W.MAX_LOOKS) return announce("Für dieses Profil sind bereits 300 Looks gespeichert.");
     const suggestedName = profile.plan.occasion === "any" ? "" : W.occasions[profile.plan.occasion] + "-Look";
-    openEditor({ title: look ? "Look umbenennen" : "Look speichern", fields: field("Name des Looks", input("name", look?.name ?? suggestedName, 48)), async run(form) {
-      const name = form.get("name");
-      if (!W.nameValue(name, 48)) return "Gib deinem Look einen Namen mit 1 bis 48 Zeichen.";
-      const error = await commit((draft) => {
-        const profile = current(draft);
-        if (look) profile.looks.find((entry) => entry.id === look.id).name = name.trim();
-        else profile.looks.unshift({ id: W.newId(), name: name.trim(), pieces: { ...profile.pieces },
-          context: LookPlanner.context(profile.plan) });
-      });
-      if (!error) {
-        render();
-        announce(look ? "Look umbenannt." : "Look gespeichert. Du findest ihn unter „Looks“.");
+    const nameField = field("Name des Looks", input("name", look?.name ?? suggestedName, 48));
+    const readPieces = (form) => Object.fromEntries(W.keys.map((key) => [key, form.get("piece-" + key) || null]));
+    const choices = look ? W.keys.map((key) => {
+      const options = Object.fromEntries(profile.items.filter((item) => item.category === key).map((item) => [item.id, item.name]));
+      return Object.keys(options).length
+        ? field(W.slots[key].short, select("piece-" + key, { "": "Kein Teil", ...options }, look.pieces[key] ?? ""))
+        : "";
+    }).join("") : "";
+    openEditor({
+      title: look ? "Gespeicherten Look bearbeiten" : "Look speichern",
+      keepPosition: Boolean(look), trigger: look ? focusAction("edit-look", look.id)() : null,
+      fields: look ? '<div class="editor-preview look-editor-preview"><canvas id="look-editor-avatar" width="240" height="300" aria-label="Vorschau des gespeicherten Looks"></canvas>' +
+        nameField + '</div><div class="fields-pair look-piece-fields">' + choices + "</div>" : nameField,
+      async run(form) {
+        const name = form.get("name");
+        if (!W.nameValue(name, 48)) return "Gib deinem Look einen Namen mit 1 bis 48 Zeichen.";
+        const pieces = look ? readPieces(form) : null;
+        if (look && !W.keys.some((key) => pieces[key])) return "Wähle mindestens ein Kleidungsstück oder Accessoire für den Look.";
+        const error = await commit((draft) => {
+          const owner = current(draft);
+          if (owner.id !== profile.id) throw new Error("Öffne den Look erneut für das gewünschte Profil.");
+          if (look) {
+            const existing = owner.looks.find((entry) => entry.id === look.id);
+            if (!existing) throw new Error("Der Look wurde entfernt.");
+            Object.assign(existing, { name: name.trim(), pieces });
+          } else {
+            if (owner.looks.length >= W.MAX_LOOKS) throw new Error("Für dieses Profil sind bereits 300 Looks gespeichert.");
+            owner.looks.unshift({ id: W.newId(), name: name.trim(), pieces: { ...owner.pieces }, context: LookPlanner.context(owner.plan) });
+          }
+        });
+        if (!error) {
+          render();
+          announce(look ? "Gespeicherter Look aktualisiert." : "Look gespeichert. Du findest ihn unter „Looks“.");
+        }
+        return error;
       }
-      return error;
-    } });
+    });
+    if (!look) return;
+    const editorForm = $("editor-form");
+    const draw = (pieces) => {
+      const worn = W.outfit(profile, pieces);
+      const canvas = $("look-editor-avatar");
+      const names = Object.values(worn).filter(Boolean).map((item) => item.name);
+      canvas.setAttribute("aria-label", names.length ? "Vorschau: " + names.join(", ") : "Leere Look-Vorschau");
+      AtelierArt.figure(canvas, worn, profile);
+    };
+    $("editor-fields").onchange = ({ target }) => {
+      if (!target.name?.startsWith("piece-")) return;
+      const pieces = W.withPiece(readPieces(new FormData(editorForm)), target.name.slice(6), target.value || null);
+      for (const key of W.keys) {
+        const select = editorForm.elements.namedItem("piece-" + key);
+        if (select) select.value = pieces[key] || "";
+      }
+      draw(pieces);
+    };
+    draw(look.pieces);
   }
 
   async function suggest() {
@@ -1078,7 +1254,8 @@
     if (!result) {
       const message = profile.plan.fixed.length
         ? "Mit den fixierten Teilen gibt es gerade keine weitere passende Kombination."
-        : "Für diese Auswahl gibt es gerade keine weitere passende Kombination.";
+        : profile.plan.excluded.length ? "Mit deinen Ausschlüssen gibt es gerade keine weitere passende Kombination."
+          : "Für diese Auswahl gibt es gerade keine weitere passende Kombination.";
       suggestionNotes.set(profile.id, message);
       showText("look-feedback", message);
       return;
@@ -1518,6 +1695,7 @@
       case "suggest": await suggest(); break;
       case "review-look": reviewLook(profile); break;
       case "fix-pieces": fixPieces(profile); break;
+      case "exclude-pieces": excludePieces(profile); break;
       case "new-item": itemEditor(); break;
       case "new-photo": photoEditor(); break;
       case "pick-photo": $("garment-file")?.click(); break;
@@ -1556,7 +1734,7 @@
           }, "Kleidungsstück gelöscht.");
         break;
       case "save-look": lookEditor(); break;
-      case "rename-look": lookEditor(look); break;
+      case "edit-look": if (look) lookEditor(look); break;
       case "load-look":
         if (await setOutfit({ ...look.pieces }, "„" + look.name + "“ angezogen.", undefined, { context: look.context })) location.hash = "studio";
         break;

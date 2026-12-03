@@ -1,3 +1,3 @@
 "use strict";
 
-const AppRelease = Object.freeze({ version: "1.2.1" });
+const AppRelease = Object.freeze({ version: "1.3.0" });

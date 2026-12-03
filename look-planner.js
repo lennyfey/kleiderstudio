@@ -64,7 +64,8 @@ const LookPlanner = (() => {
     const detail = tailored.has(code) ? polished[item.cut] ?? 0 : code === "smart" ? (polished[item.cut] ?? 0) * .6 : 0;
     const darkTone = code === "blackTie" && ["bottom", "dress", "shoes", "layer"].includes(item.category) && dark.has(item.color) ? 1.3 : 0;
     const preference = W.styleMatch(item.styles, profile.targetStyles) * (code === "auto" ? 1.7 : .45);
-    return dressed + purpose + detail + darkTone + preference + climate.score * 1.8 - (climate.weak ? 10 : 0);
+    return dressed + purpose + detail + darkTone + preference + climate.score * 1.8 - (climate.weak ? 10 : 0) +
+      W.conditionScore(item);
   }
 
   function itemOptions(order, profile, code, outlook, fixed, reuse) {
@@ -110,7 +111,8 @@ const LookPlanner = (() => {
       const id = left.id + "|" + right.id;
       if (!pairs.has(id)) {
         const match = W.pair(left, right);
-        pairs.set(id, match.score * .37 - (match.fitConcern ? 11 : match.weak ? 1.25 : 0));
+        const penalty = match.fitConcern ? 11 : match.materialConcern ? 5.2 : match.weak ? 1.25 : 0;
+        pairs.set(id, match.score * .37 - penalty);
       }
       return pairs.get(id);
     }
@@ -160,12 +162,17 @@ const LookPlanner = (() => {
 
   function suggest(profile) {
     const { plan } = profile;
-    const worn = W.outfit(profile);
+    const excluded = new Set(plan.excluded);
+    const available = { ...profile, items: profile.items.filter((item) => !excluded.has(item.id)) };
+    if (!available.items.some((item) => W.mainKeys.includes(item.category))) return null;
+    const worn = W.outfit(available);
     const recent = plan.recent.filter((entry) => sameContext(entry, plan));
     const code = dress(plan);
-    if (!recent.length && plan.occasion === "any" && code === "auto") {
-      const completed = W.completeOutfit(profile);
-      if (completed) return { ...completed, note: note(profile, W.outfit(profile, completed.pieces), code, false) };
+    const considersMaterial = available.items.some((item) => item.composition?.length || W.conditionScore(item) < 0);
+    if (!recent.length && plan.occasion === "any" && code === "auto" && !considersMaterial) {
+      const completed = W.completeOutfit(available);
+      if (completed && W.mainKeys.some((key) => completed.pieces[key]))
+        return { ...completed, note: note(profile, W.outfit(available, completed.pieces), code, false) };
     }
 
     const reuse = new Map();
@@ -176,22 +183,22 @@ const LookPlanner = (() => {
     count(mainIds(profile.pieces), recent.length ? 1.4 : .15);
 
     const outlook = Weather.conditions(profile.weather);
-    const fixed = new Set(plan.fixed);
+    const fixed = new Set(plan.fixed.filter((id) => !excluded.has(id)));
     const orders = [];
     if (!fixed.has(worn.dress?.id)) orders.push(separates);
-    if (!fixed.has(worn.top?.id) && !fixed.has(worn.bottom?.id) && profile.items.some((item) => item.category === "dress"))
+    if (!fixed.has(worn.top?.id) && !fixed.has(worn.bottom?.id) && available.items.some((item) => item.category === "dress"))
       orders.push(dressLayers);
     const accessories = Object.fromEntries(W.accessoryKeys.map((key) => [key, worn[key]]));
-    const assembled = orders.flatMap((order) => assemble(order, itemOptions(order, profile, code, outlook, fixed, reuse))
+    const assembled = orders.flatMap((order) => assemble(order, itemOptions(order, available, code, outlook, fixed, reuse))
       .map((choice) => ({ ...choice, outfit: { ...accessories, ...choice.items } })));
     const beam = assembled.some((choice) => complete(choice.outfit)) ? assembled.filter((choice) => complete(choice.outfit)) : assembled;
     const best = Math.max(...beam.map((choice) => choice.score));
-    const current = signature(mainIds(profile.pieces));
     const seen = new Map(recent.map((entry, index) => [signature(entry.ids), index]));
     const candidates = beam.filter((choice) => choice.score >= best - 9).map(({ outfit, rank }) => {
       const pieces = W.piecesOf(outfit);
       return { outfit, pieces, key: signature(mainIds(pieces)), rank };
-    }).filter((choice) => choice.key !== current && W.mainKeys.some((key) => choice.pieces[key]));
+    }).filter((choice) => W.keys.some((key) => choice.pieces[key] !== profile.pieces[key]) &&
+      W.mainKeys.some((key) => choice.pieces[key]));
     if (!candidates.length) return null;
     candidates.sort((a, b) => (seen.get(a.key) ?? -1) - (seen.get(b.key) ?? -1) || b.rank - a.rank);
     const choice = candidates[0];
