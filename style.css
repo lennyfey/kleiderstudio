@@ -233,6 +233,7 @@ dialog::backdrop { background: #15291db0; }
   .look-piece-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .material-details-body { display: grid; gap: 12px; }
+.wardrobe-measures .material-details-body { padding-bottom: 10px; }
 .composition-fields { padding: 0; border: 0; min-inline-size: 0; }
 .composition-fields legend { margin-bottom: 5px; padding: 0; font-size: .875rem; font-weight: 650; }
 .material-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, .8fr) 44px; gap: 5px; align-items: end; margin-bottom: 6px; }
@@ -259,7 +260,11 @@ dialog::backdrop { background: #15291db0; }
 .summary-weather { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: .875rem; }
 .summary-weather svg { width: 17px; height: 17px; flex: none; }
 .summary-items { list-style: none; margin: 0; padding: 0; }
-.summary-items li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.summary-items li { border-top: 1px solid var(--line); }
+.summary-item { display: grid; grid-template-columns: 64px minmax(0, 1fr) 18px; width: 100%; gap: 8px; align-items: center;
+  padding: 8px 4px; background: transparent; border: 0; border-radius: 8px; text-align: left; }
+.summary-item > svg { color: var(--green); width: 17px; }
+.summary-item:hover, .summary-item:focus-visible { background: var(--tint); }
 .summary-items .garment-art { height: 60px; border-radius: 8px; }
 .summary-items .garment-art canvas { width: 64px; height: 53px; }
 .summary-piece { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }

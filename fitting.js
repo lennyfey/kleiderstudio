@@ -6,19 +6,6 @@ const FittingRoom = (() => {
   const number = new Intl.NumberFormat("de", { maximumFractionDigits: 1 });
   const decimal = new Intl.NumberFormat("de", { maximumFractionDigits: 8, useGrouping: false });
   const defaultColor = "#692a41";
-  const comparisons = {
-    top: ["chest", "waist", "arm"],
-    mid: ["chest", "waist", "arm"],
-    bottom: ["waist", "hip", "inseam"],
-    dress: ["chest", "waist", "hip", "arm", "length"],
-    layer: ["chest", "waist", "hip", "arm", "length"],
-    shoes: ["foot"]
-  };
-  const circumferences = ["chest", "waist", "hip"];
-  const limits = { chest: [20, 250], waist: [20, 250], hip: [20, 250], arm: [20, 110],
-    inseam: [15, 135], foot: [10, 45], length: [30, 165] };
-  const names = { chest: "Brust", waist: "Taille", hip: "Hüfte", arm: "Ärmellänge",
-    inseam: "Innenbeinlänge", foot: "Schuh-Innenlänge", length: "Rückenlänge" };
   const categoryLabels = Object.fromEntries(W.mainKeys.map((key) => [key, W.slots[key].name]));
   const colorLabels = { ...Object.fromEntries(Object.entries(W.colors).map(([key, value]) => [key, value.name])),
     custom: "Eigener Farbton" };
@@ -26,8 +13,10 @@ const FittingRoom = (() => {
   let current;
   let draft;
   const entry = () => draft.entries[draft.category];
-  const divisor = (key) => circumferences.includes(key) && draft.mode === "flat" ? 2 : 1;
+  const divisor = (key) => W.garmentMeasureFactor(key, draft.mode);
   const bound = (value, low, high) => Math.min(high, Math.max(low, value));
+  const compareItem = () => current.items.find((item) => item.category === draft.category && item.id === entry().reference);
+  const hasInvalidMeasures = () => Object.entries(entry().dimensions).some(([key, { centimeters }]) => !W.validGarmentMeasure(key, centimeters));
 
   function fillSelect(node, list, selected) {
     node.replaceChildren(...Object.entries(list).map(([key, label]) => new Option(label, key)));
@@ -37,7 +26,7 @@ const FittingRoom = (() => {
   function defaultDraft() {
     const entries = Object.fromEntries(W.mainKeys.map((category) => [category, {
       cut: category === "layer" ? "peacoat" : Object.keys(W.slots[category].cuts)[0],
-      color: "burgundy", custom: defaultColor, fit: "regular", dimensions: {}
+      color: "burgundy", custom: defaultColor, fit: "regular", dimensions: {}, reference: ""
     }]));
     return { category: "layer", mode: "around", entries, x: 50, y: 50, size: 28,
       photo: null, texture: null, average: "", uploadSequence: 0, useTexture: true, error: "" };
@@ -47,7 +36,7 @@ const FittingRoom = (() => {
     const { cut, color, custom, fit, dimensions } = entry();
     const length = dimensions.length?.centimeters;
     const height = current.measures.height;
-    const previewHem = ["layer", "dress"].includes(draft.category) && height && length >= limits.length[0] && length <= limits.length[1]
+    const previewHem = ["layer", "dress"].includes(draft.category) && height && W.validGarmentMeasure("length", length)
       ? bound(74 + length * 265 / height, draft.category === "dress" ? 183 : 153, draft.category === "dress" ? 272 : 245)
       : undefined;
     const texture = draft.useTexture ? draft.texture : null;
@@ -56,7 +45,9 @@ const FittingRoom = (() => {
       name: W.slots[draft.category].cuts[cut], category: draft.category, cut,
       color: color === "custom" ? "grey" : color, customColor,
       colorName: texture ? "Ton aus Referenzbild" : "", fit, styles: ["casual"],
-      pattern: "solid", accent: "#eedfcb", texture, previewHem
+      pattern: "solid", accent: "#eedfcb", texture, previewHem,
+      dimensions: Object.fromEntries(Object.entries(dimensions).filter(([key, { centimeters }]) => W.validGarmentMeasure(key, centimeters))
+        .map(([key, { centimeters }]) => [key, centimeters]))
     };
   }
 
@@ -129,33 +120,45 @@ const FittingRoom = (() => {
     const area = $("fit-results");
     const list = document.createElement("ul");
     list.className = "fit-results-list";
-    for (const key of comparisons[draft.category]) {
+    const reference = compareItem();
+    for (const key of W.garmentMeasureKeys(draft.category)) {
       const value = entry().dimensions[key];
+      const comparison = reference?.dimensions?.[key];
       const control = $("fit-measure-" + key);
-      if (!value) {
+      if (!value && comparison === undefined) {
         control?.removeAttribute("aria-invalid");
         continue;
       }
-      const { centimeters } = value;
-      const [min, max] = limits[key];
+      const centimeters = value?.centimeters;
+      const { min, max } = W.garmentMeasurements[key];
       const row = document.createElement("li");
       const text = document.createElement("span");
-      text.textContent = names[key];
+      text.textContent = W.garmentMeasureName(key, draft.mode);
       const result = document.createElement("strong");
-      const invalid = !Number.isFinite(centimeters) || centimeters < min || centimeters > max;
+      const invalid = value && !W.validGarmentMeasure(key, centimeters);
       if (invalid) {
         result.textContent = "Gib " + decimal.format(min / divisor(key)) + "–" + decimal.format(max / divisor(key)) + " cm ein";
         result.className = "negative";
         control?.setAttribute("aria-invalid", "true");
       } else {
         control?.removeAttribute("aria-invalid");
-        if (key === "length") {
+        if (comparison !== undefined) {
+          const factor = divisor(key);
+          const atHome = number.format(comparison / factor) + " cm am Vergleichsteil";
+          if (!value) result.textContent = atHome;
+          else {
+            const diff = (centimeters - comparison) / factor;
+            result.textContent = signedCentimeters(diff) + " · Vergleichsteil " + number.format(comparison / factor) + " cm";
+          }
+        } else if (key === "length" && ["layer", "dress"].includes(draft.category)) {
           result.textContent = current.measures.height ? "Saumlänge in Vorschau angepasst" : "Körpergröße für Saumvorschau eintragen";
+        } else if (key === "length") {
+          result.textContent = "Wähle ein Vergleichsteil mit gemessener Länge";
         } else if (!current.measures[key]) {
           result.textContent = "Körpermaß fehlt";
         } else {
-          const diff = Math.round((centimeters - current.measures[key]) * 10) / 10;
-          result.textContent = (diff > 0 ? "+" : diff < 0 ? "−" : "") + number.format(Math.abs(diff)) + " cm zum Körpermaß";
+          const diff = centimeters - current.measures[key];
+          result.textContent = signedCentimeters(diff) + " zum Körpermaß" + (divisor(key) === 2 ? " (Umfang)" : "");
           result.classList.toggle("negative", diff < 0);
         }
       }
@@ -165,19 +168,36 @@ const FittingRoom = (() => {
     if (area.textContent !== list.textContent) area.replaceChildren(...(list.childElementCount ? [list] : []));
   }
 
+  function signedCentimeters(diff) {
+    const rounded = Math.round(diff * 10) / 10;
+    return (rounded > 0 ? "+" : rounded < 0 ? "−" : "") + number.format(Math.abs(rounded)) + " cm";
+  }
+
+  function showReferences() {
+    const keys = W.garmentMeasureKeys(draft.category);
+    const items = current.items.filter((item) => item.category === draft.category && keys.some((key) => item.dimensions?.[key] !== undefined));
+    const selector = $("fit-compare-item");
+    if (!items.some((item) => item.id === entry().reference)) entry().reference = "";
+    fillSelect(selector, {
+      "": items.length ? "Mit Körpermaßen vergleichen" : "Noch kein Schrankteil mit Maßen",
+      ...Object.fromEntries(items.map((item) => [item.id, item.name]))
+    }, entry().reference);
+    selector.disabled = items.length === 0;
+  }
+
   function showMeasures() {
     const category = entry();
-    const keys = comparisons[draft.category];
-    $("fit-mode-label").hidden = !keys.some((key) => circumferences.includes(key));
+    const keys = W.garmentMeasureKeys(draft.category);
+    $("fit-mode-label").hidden = !keys.some((key) => W.garmentMeasurements[key].flat);
     $("fit-mode").value = draft.mode;
     $("fit-measure-hint").textContent = draft.category === "shoes"
-      ? "Vergleiche die Innenlänge des Schuhs mit deiner Fußlänge."
-      : "Nutze die Maße des Kleidungsstücks. Eine flach gemessene Breite wird für den Vergleich verdoppelt. Ärmellänge und Innenbeinlänge bleiben unverändert.";
+      ? "Nutze die Innenlänge des Schuhs oder vergleiche mit einem Schuh aus deinem Schrank."
+      : "Wähle ein Teil, das dir gut passt. Gib die Shopmaße in der angegebenen Messart ein.";
     $("fit-measure-fields").replaceChildren(...keys.map((key) => {
       const label = document.createElement("label");
       label.className = "field";
       const caption = document.createElement("span");
-      caption.textContent = names[key] + " (cm)";
+      caption.textContent = W.garmentMeasureName(key, draft.mode) + " (cm)";
       const input = document.createElement("input");
       input.id = "fit-measure-" + key;
       input.inputMode = "decimal";
@@ -235,6 +255,7 @@ const FittingRoom = (() => {
     fillSelect($("fit-cut"), W.slots[draft.category].cuts, cut);
     $("fit-color").value = color;
     $("fit-ease").value = fit;
+    showReferences();
     showMeasures();
   }
 
@@ -278,6 +299,10 @@ const FittingRoom = (() => {
     draft.mode = event.target.value;
     showMeasures();
   });
+  $("fit-compare-item").addEventListener("change", (event) => {
+    entry().reference = event.target.value;
+    drawComparison();
+  });
   $("fit-file").addEventListener("change", (event) => {
     const [file] = event.target.files;
     event.target.value = "";
@@ -316,5 +341,5 @@ const FittingRoom = (() => {
     $("fit-file").focus();
   });
 
-  return { render, garment, resetDrafts };
+  return { render, garment, resetDrafts, hasInvalidMeasures };
 })();

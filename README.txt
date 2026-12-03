@@ -1,5 +1,5 @@
 KLEIDERSTUDIO
-Version 1.3.0
+Version 1.4.0
 
 LOKAL STARTEN
 Den ganzen Ordner entpacken und index.html in einem aktuellen Desktop-Browser
@@ -40,7 +40,7 @@ Körpermaße ändern, Beispielteile entfernen und beide Profile als JSON sichern
 jeweilige Adresse. Für den Wechsel von der Datei-Adresse zu GitHub Pages,
 einen Browserwechsel oder ein zweites Handy exportiere und importiere die
 Sicherung. Der bestätigte Import ersetzt beide Profile.
-Sicherungen der Versionen 1 bis 6 werden übernommen. Alte Pullover und
+Sicherungen der Versionen 1 bis 7 werden übernommen. Alte Pullover und
 Cardigans ziehen in die Kategorie „Pullover“ um, auch in gespeicherten
 Looks. War in einem Look bereits ein Pullover unter einem Cardigan
 angezogen, behält der Look den Pullover. Der Cardigan bleibt im Schrank.
@@ -72,6 +72,10 @@ SCHICHTEN UND ACCESSOIRES
 Wähle ein Hemd unter „Oberteile“, einen Pullover unter „Pullover“ und eine
 Jacke unter „Jacken“. Kurze und lange Cardigans findest du unter „Pullover“.
 Beide Schnitte werden an der Figur mit geschlossener Knopfleiste gezeigt.
+Bei Oberteilen kannst du „Über einem Shirt tragen“ wählen. Das markierte
+Teil nutzt im Studio den Platz „Schicht“, den sich auch Pullover und
+Cardigans teilen. Look-Vorschläge kombinieren es mit einem T-Shirt, Top
+oder Longsleeve als Basis. Jacken passen darüber in ihren eigenen Platz.
 Minikleider, Midikleider und Maxikleider findest du unter „Kleider“. Ein
 Kleid ersetzt beim Anziehen das Ober- und Unterteil. Ärmel wählst du beim
 Erfassen separat. Unter „Accessoires“ kannst du Tasche, Gürtel, Uhr und
@@ -113,10 +117,15 @@ Der Verlauf der letzten 36 Vorschläge und die Einstellungen bleiben pro
 Profil gespeichert. Über „Teile fixieren“ behältst du bestimmte angezogene
 Teile bei weiteren Vorschlägen. Über „Teile ausschließen“ überspringst du
 ausgewählte Kleidungsstücke oder Accessoires bei neuen Vorschlägen.
+Unter „Nach Material“ kannst du Faser und Mindestanteil auswählen.
+Bei 100 % Polyester werden reine Polyesterteile einschließlich der
+recycelten Anteile übersprungen. Ohne Materialregel bewertet die App
+Polyesterteile anhand von Anlass, Schnitt, Stil und Wärme.
 „Look bestätigen“ öffnet die Übersicht mit den tatsächlich angezogenen
 Kleidungsstücken, Schuhen und Accessoires. Das gilt auch für manuell
 zusammengestellte Looks. Aus der Übersicht kannst du den Look in „Looks“
 speichern und später mit seinem Anlass und Dresscode wieder anziehen.
+Tippe in der Übersicht auf ein Teil, um seine Angaben im Schrank zu öffnen.
 Unter „Looks“ kannst du über „Bearbeiten“ einzelne Teile austauschen oder
 entfernen und die Änderung direkt am gespeicherten Look sichern.
 
@@ -148,14 +157,18 @@ markierte Jacken und Schuhe bevorzugt. Die App lädt keine Wetterdaten.
 
 VIRTUELLE ANPROBE
 Die Anprobe verwendet das aktuelle Outfit und die Maße des aktiven Profils.
+Hinterlege unter „Schrank“, „Bearbeiten“ und „Kleidungsmaße“ die Maße eines
+Teils, das dir gut passt. Du kannst Umfänge oder flach gemessene Breiten
+eingeben. Wähle dieses Teil in der Anprobe als „Vergleichsteil aus dem
+Schrank“, um Maßunterschiede zum Fundstück zu sehen.
 Wähle eine Schnittvorlage und optional ein lokales JPEG, PNG oder WebP.
 Wähle mit einem Tipp ins Bild oder den Reglern einen Stoffausschnitt und
 aktiviere „Bildmuster verwenden“, um ihn auf der 2D-Figur zu sehen. Schnitt,
 Stofffall und Sitz sind vereinfacht.
-Gib die Shopmaße als Umfang oder flache Breite ein. Die Rückenlänge einer
-Jacke beeinflusst mit eingetragener Körpergröße den Saum der Vorschau.
+Gib die Shopmaße als Umfang oder flache Breite ein. Die Länge einer
+Jacke oder eines Kleids beeinflusst mit eingetragener Körpergröße den Saum.
 Referenzbilder bleiben bis zum Neuladen im Browser-Tab. Beim Speichern
-eines Teils werden Schnittdaten und Farbton übernommen. Die Einstellungen
+eines Teils werden Schnittdaten, Farbton und Maße übernommen. Die Einstellungen
 und Maße der Anprobe bleiben während der Sitzung je Profil und Kategorie
 erhalten.
 

@@ -46,6 +46,30 @@ const Wardrobe = (() => {
     arm: { name: "Armlänge", min: 30, max: 100 },
     foot: { name: "Fußlänge", min: 12, max: 40 }
   };
+  const garmentMeasurements = {
+    chest: { name: "Brustumfang", flat: "Brustweite", min: 20, max: 250 },
+    waist: { name: "Taillenumfang", flat: "Taillenweite", min: 20, max: 250 },
+    hip: { name: "Hüftumfang", flat: "Hüftweite", min: 20, max: 250 },
+    arm: { name: "Ärmellänge", min: 5, max: 110 },
+    inseam: { name: "Innenbeinlänge", min: 5, max: 135 },
+    foot: { name: "Schuh-Innenlänge", min: 10, max: 45 },
+    length: { name: "Gesamtlänge", min: 15, max: 165 }
+  };
+  const measuresByGarment = {
+    top: ["chest", "waist", "arm", "length"],
+    mid: ["chest", "waist", "arm", "length"],
+    bottom: ["waist", "hip", "inseam", "length"],
+    dress: ["chest", "waist", "hip", "arm", "length"],
+    layer: ["chest", "waist", "hip", "arm", "length"],
+    shoes: ["foot"]
+  };
+  const garmentMeasureKeys = (category) => measuresByGarment[category] || [];
+  const garmentMeasureName = (key, mode) => mode === "flat" && garmentMeasurements[key].flat || garmentMeasurements[key].name;
+  const garmentMeasureFactor = (key, mode) => mode === "flat" && garmentMeasurements[key].flat ? 2 : 1;
+  const isShirtLayer = (item) => item?.category === "top" && item.layerOverShirt === true;
+  const opensOverShirt = (item) => isShirtLayer(item) && ["shirt", "blouse"].includes(item.cut);
+  const slotFor = (item) => isShirtLayer(item) ? "mid" : item?.category;
+  const isBaseShirt = (item) => slotFor(item) === "top" && ["tee", "tank", "longsleeve"].includes(item.cut);
   const colors = {
     black: { name: "Schwarz", hex: "#30343b", tile: "#eeede9", group: "neutral" },
     grey: { name: "Grau", hex: "#8d969c", tile: "#ecefee", group: "neutral" },
@@ -149,7 +173,7 @@ const Wardrobe = (() => {
   const styleNames = (value) => value.map((key) => styles[key]).join(", ");
   const validHex = (value) => typeof value === "string" && /^#[\da-f]{6}$/i.test(value);
   const baseAvatar = (figure) => ({ hair: figure === "female" ? "long" : "short", skin: figure === "female" ? "#c59376" : "#bb8d73", hairColor: "#3d2d28" });
-  const basePlan = () => ({ occasion: "any", dressCode: "auto", fixed: [], excluded: [], recent: [] });
+  const basePlan = () => ({ occasion: "any", dressCode: "auto", fixed: [], excluded: [], excludedMaterials: [], recent: [] });
   function defaults() {
     const profiles = [samples, secondSamples].map((list, index) => {
       const id = "profil-" + (index + 1);
@@ -157,7 +181,7 @@ const Wardrobe = (() => {
         warmth = "auto", protection = "unknown", sleeve], i) => ({
         id: id + "-teil-" + (i + 1), cut, name, color, styles: Array.isArray(style) ? [...style] : [style], category, pattern, accent,
         fit: "regular", customColor: "", colorName: "", warmth, protection, demo: true, favorite: false, addedAt: null,
-        composition: [], valueCents: null, condition: "unknown",
+        composition: [], valueCents: null, condition: "unknown", layerOverShirt: false, dimensions: {},
         ...(sleeveChoices(category, cut) ? { sleeve: sleeve || "long" } : {})
       }));
       const pieces = { ...emptyPieces(), top: items[0].id, bottom: items[6].id };
@@ -165,7 +189,7 @@ const Wardrobe = (() => {
       return { id, name: "Person " + (index + 1), figure, avatar: baseAvatar(figure), measures: {}, weather: Weather.empty(),
         items, looks: [], pieces, targetStyles: [], matchOnly: false, plan: basePlan() };
     });
-    return { version: 7, active: profiles[0].id, profiles };
+    return { version: 8, active: profiles[0].id, profiles };
   }
 
   const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -183,6 +207,7 @@ const Wardrobe = (() => {
   const validValue = (value) => value === null || (Number.isSafeInteger(value) && value >= 0 && value <= 99_999_999_999);
   const valueText = (cents) => cents === null ? "" : currency.format(cents / 100);
   const partUnits = (percent) => Math.round(percent * 100);
+  const validPercent = (percent) => Number.isFinite(percent) && percent > 0 && percent <= 100 && partUnits(percent) / 100 === percent;
   const compositionText = (composition) => (composition || [])
     .map(({ fiber, percent }) => percentage.format(percent) + " % " + fibers[fiber]).join(", ");
 
@@ -204,13 +229,37 @@ const Wardrobe = (() => {
     let total = 0;
     for (const part of composition) {
       if (!object(part) || !has(fibers, part.fiber) || seen.has(part.fiber) ||
-        !Number.isFinite(part.percent) || part.percent <= 0 || part.percent > 100) return false;
-      const units = partUnits(part.percent);
-      if (units / 100 !== part.percent) return false;
+        !validPercent(part.percent)) return false;
       seen.add(part.fiber);
-      total += units;
+      total += partUnits(part.percent);
     }
     return total === 10_000;
+  }
+
+  function validMaterialRules(rules) {
+    return Array.isArray(rules) && rules.length <= Object.keys(fibers).length &&
+      rules.every((rule) => object(rule) && has(fibers, rule.fiber) && validPercent(rule.percent)) &&
+      new Set(rules.map((rule) => rule.fiber)).size === rules.length;
+  }
+
+  function excludedByMaterial(item, rules) {
+    return rules.some(({ fiber, percent }) => {
+      const family = fiber === "polyester" ? [fiber, "recycledPolyester"] :
+        fiber === "cotton" ? [fiber, "organicCotton"] : [fiber];
+      return partUnits(fiberShare(item, ...family)) >= partUnits(percent);
+    });
+  }
+
+  function exclusionIds(profile) {
+    const excluded = new Set(profile.plan.excluded);
+    const rules = profile.plan.excludedMaterials;
+    if (rules.length) for (const item of profile.items) if (excludedByMaterial(item, rules)) excluded.add(item.id);
+    return excluded;
+  }
+
+  function validGarmentMeasure(key, value) {
+    const range = garmentMeasurements[key];
+    return Boolean(range) && Number.isFinite(value) && value >= range.min && value <= range.max;
   }
 
   function check(condition, message) {
@@ -218,12 +267,13 @@ const Wardrobe = (() => {
   }
 
   function validated(raw) {
-    check(object(raw) && [1, 2, 3, 4, 5, 6, 7].includes(raw.version), "Die Datei hat kein unterstütztes Kleiderstudio-Format (Version 1 bis 7).");
+    check(object(raw) && [1, 2, 3, 4, 5, 6, 7, 8].includes(raw.version), "Die Datei hat kein unterstütztes Kleiderstudio-Format (Version 1 bis 8).");
     const legacy = raw.version === 1;
     const beforeWeather = raw.version < 3;
     const beforePlanning = raw.version < 5;
     const beforeDresses = raw.version < 6;
     const beforeMaterials = raw.version < 7;
+    const beforeLayers = raw.version < 8;
     check(Array.isArray(raw.profiles) && raw.profiles.length === 2, "Die Sicherung muss genau zwei Profile enthalten.");
     const seenProfiles = new Set();
     const seenPhotos = new Set();
@@ -253,6 +303,8 @@ const Wardrobe = (() => {
         const composition = beforeMaterials || item?.composition === undefined ? [] : item.composition;
         const valueCents = beforeMaterials ? null : item?.valueCents ?? null;
         const condition = beforeMaterials || item?.condition === undefined ? "unknown" : item.condition;
+        const layerOverShirt = beforeLayers || item?.layerOverShirt === undefined ? false : item.layerOverShirt;
+        const dimensions = beforeLayers || item?.dimensions === undefined ? {} : item.dimensions;
         const accent = legacy ? "#eedfcb" : item?.accent;
         const pattern = legacy ? "solid" : item?.pattern;
         const fit = legacy ? "regular" : item?.fit;
@@ -272,10 +324,14 @@ const Wardrobe = (() => {
         label + "Kleidungsstück " + (i + 1) + " enthält ungültige Angaben.");
         check(validComposition(composition) && validValue(valueCents) && has(garmentConditions, condition),
           label + "Kleidungsstück " + (i + 1) + " enthält ungültige Material-, Zustands- oder Wertangaben.");
+        check(typeof layerOverShirt === "boolean" && (!layerOverShirt || category === "top") && object(dimensions) &&
+          Object.keys(dimensions).every((key) => garmentMeasureKeys(category).includes(key) && validGarmentMeasure(key, dimensions[key])),
+        label + "Kleidungsstück " + (i + 1) + " enthält ungültige Maße oder Angaben zur Schicht.");
         const clean = { id: item.id, name: item.name.trim(), category, cut: item.cut, color: item.color, styles: [...itemStyles], pattern, fit,
           accent: accent.toLowerCase(), customColor: customColor.toLowerCase(), colorName: colorName.trim(), warmth, protection,
           demo: item.demo === true, favorite, addedAt, ...(sleeveOptions ? { sleeve } : {}),
-          composition: composition.map(({ fiber, percent }) => ({ fiber, percent })), valueCents, condition };
+          composition: composition.map(({ fiber, percent }) => ({ fiber, percent })), valueCents, condition,
+          layerOverShirt, dimensions: { ...dimensions } };
         if (photo !== undefined) {
           check(idValue(photo) && !seenPhotos.has(photo), label + "Kleidungsstück " + (i + 1) + " hat einen ungültigen Fotoverweis.");
           seenPhotos.add(photo);
@@ -301,8 +357,8 @@ const Wardrobe = (() => {
           const item = itemsById.get(id);
           const migrated = item?.category === "mid" && ((legacy && key === "top" && item.cut === "sweater") ||
             (beforeDresses && key === "layer" && isCardigan(item.cut)));
-          if (history && id !== null && !migrated && item?.category !== key) return null;
-          check(id === null || (idValue(id) && (item?.category === key || migrated)), label + "Ein Outfit verweist auf ein fehlendes oder falsch einsortiertes Teil.");
+          if (history && id !== null && !migrated && slotFor(item) !== key) return null;
+          check(id === null || (idValue(id) && (slotFor(item) === key || migrated)), label + "Ein Outfit verweist auf ein fehlendes oder falsch einsortiertes Teil.");
           if (migrated) migratedMid ??= id;
           else result[key] = id;
         }
@@ -327,6 +383,8 @@ const Wardrobe = (() => {
       check(Array.isArray(exclusions) && exclusions.length <= MAX_ITEMS && exclusions.every(idValue) &&
         new Set(exclusions).size === exclusions.length, label + "Die ausgeschlossenen Kleidungsstücke sind ungültig.");
       const excluded = new Set(exclusions.filter((id) => itemsById.has(id)));
+      const excludedMaterials = beforeLayers ? [] : planning.excludedMaterials;
+      check(validMaterialRules(excludedMaterials), label + "Die Materialausschlüsse sind ungültig.");
       check(Array.isArray(planning.recent) && planning.recent.length <= MAX_RECENT_LOOKS,
         label + "Der Vorschlagsverlauf ist ungültig oder zu groß.");
       const historyKeys = beforeDresses ? earlierMainKeys : mainKeys;
@@ -338,8 +396,9 @@ const Wardrobe = (() => {
         const ids = pieces && mainKeys.map((key) => pieces[key]);
         return ids?.some(Boolean) ? [{ ...context, ids }] : [];
       });
-      const plan = { ...context, fixed: planning.fixed.filter((id) => !excluded.has(id) && mainKeys.some((key) => pieces[key] === id)),
-        excluded: [...excluded], recent };
+      const plan = { ...context, fixed: planning.fixed.filter((id) => !excluded.has(id) &&
+        mainKeys.some((key) => pieces[key] === id) && !excludedByMaterial(itemsById.get(id), excludedMaterials)),
+        excluded: [...excluded], excludedMaterials: excludedMaterials.map(({ fiber, percent }) => ({ fiber, percent })), recent };
 
       check(Array.isArray(profile.looks) && profile.looks.length <= MAX_LOOKS, label + "Die Liste gespeicherter Looks ist ungültig oder zu groß.");
       const lookIds = new Set();
@@ -357,7 +416,7 @@ const Wardrobe = (() => {
         items, looks, pieces, targetStyles: [...targetStyles], matchOnly: profile.matchOnly, plan };
     });
     check(seenProfiles.has(raw.active), "Das aktive Profil fehlt in dieser Sicherung.");
-    return { version: 7, active: raw.active, profiles };
+    return { version: 8, active: raw.active, profiles };
   }
 
   function newId() {
@@ -368,7 +427,7 @@ const Wardrobe = (() => {
   function outfit(profile, pieces = profile.pieces, items = new Map(profile.items.map((item) => [item.id, item]))) {
     return Object.fromEntries(keys.map((key) => {
       const item = items.get(pieces[key]);
-      return [key, item?.category === key ? item : null];
+      return [key, slotFor(item) === key ? item : null];
     }));
   }
 
@@ -394,6 +453,7 @@ const Wardrobe = (() => {
     return (item) => {
       const details = [item.name, itemColor(item).name, styleNames(item.styles), patterns[item.pattern], fits[item.fit],
         compositionText(item.composition), item.condition !== "unknown" ? garmentConditions[item.condition] : "",
+        isShirtLayer(item) ? "Über einem Shirt tragen" : "",
         slots[item.category].name, slots[item.category].cuts[item.cut], sleeves[item.sleeve], isCardigan(item.cut) ? "Kardigan Strickjacke" : "",
         item.warmth === "auto" ? "" : Weather.warmth[item.warmth],
         ["unknown", "none"].includes(item.protection) ? "" : Weather.protection[item.protection]].join(" ");
@@ -454,13 +514,13 @@ const Wardrobe = (() => {
   }
 
   const showsCollar = (top, mid) => top && ["shirt", "blouse", "polo"].includes(top.cut) && !["hoodie", "turtleneck"].includes(mid?.cut);
-  const coveredByKnit = (top, mid) => top && mid && mid.cut !== "vest" && !showsCollar(top, mid);
+  const coveredByKnit = (top, mid) => top && mid && !isShirtLayer(mid) && mid.cut !== "vest" && !showsCollar(top, mid);
   const fiberShare = (item, ...keys) => (item?.composition || []).reduce((total, part) =>
     total + (keys.includes(part.fiber) ? part.percent : 0), 0);
   const conditionScore = (item) => item.condition === "repair" ? -4 : item.condition === "worn" ? -1 : 0;
 
   function materialLayer(top, mid) {
-    if (!top || !mid || mid.cut === "vest") return null;
+    if (!top || !mid || isShirtLayer(mid) || mid.cut === "vest") return null;
     if (["shirt", "blouse", "polo"].includes(top.cut) && fiberShare(top, "linen") >= 70) {
       return { score: -5, reason: "Zu diesem Pullover empfiehlt Kleiderstudio eher ein leichtes Shirt als das Leinenhemd." };
     }
@@ -472,14 +532,18 @@ const Wardrobe = (() => {
   }
 
   function pair(a, b) {
-    const parts = Object.fromEntries([[a.category, a], [b.category, b]]);
+    const parts = Object.fromEntries([[slotFor(a), a], [slotFor(b), b]]);
     const { top, mid, layer, bottom, dress } = parts;
     const hiddenTop = coveredByKnit(top, mid);
     const color = hiddenTop ? { score: 0, reason: "" } : colorMatch(itemColor(a), itemColor(b));
     const sharedStyle = hiddenTop ? 0 : styleMatch(a.styles, b.styles);
     let layerScore = 0;
     let layerReason = "";
-    if (mid && isCardigan(mid.cut) && (top || dress)) {
+    if (isShirtLayer(mid) && (top || dress)) {
+      layerScore = isBaseShirt(top) ? 2 : -4;
+      layerReason = layerScore > 0 ? "Das markierte Oberteil liegt als Schicht über dem Shirt." :
+        "Für das markierte Oberteil ist ein Shirt als Basis vorgesehen.";
+    } else if (mid && isCardigan(mid.cut) && (top || dress)) {
       layerScore = 2;
       layerReason = "Der Cardigan liegt geschlossen über " + (dress ? "dem Kleid" : "dem Oberteil") + ".";
     } else if (top && mid) {
@@ -508,13 +572,14 @@ const Wardrobe = (() => {
   }
 
   function rate(item, worn, targetStyles, weather) {
-    const changed = withPiece(worn, item.category, item);
+    const slot = slotFor(item);
+    const changed = withPiece(worn, slot, item);
     const { top, mid } = changed;
-    const peers = Object.values(changed).filter((other) => other && other.category !== item.category);
+    const peers = Object.values(changed).filter((other) => other && slotFor(other) !== slot);
     let relevantPeers = peers;
     if (coveredByKnit(top, mid)) {
-      if (item.category === "top") relevantPeers = peers.filter((other) => other.category === "mid");
-      else if (item.category !== "mid") relevantPeers = peers.filter((other) => other.category !== "top");
+      if (slot === "top") relevantPeers = peers.filter((other) => slotFor(other) === "mid");
+      else if (slot !== "mid") relevantPeers = peers.filter((other) => slotFor(other) !== "top");
     }
     const scores = relevantPeers.map((other) => pair(item, other));
     const style = styleMatch(item.styles, targetStyles);
@@ -529,15 +594,18 @@ const Wardrobe = (() => {
 
   function outfitTip(worn, targetStyles) {
     const items = Object.values(worn).filter(Boolean);
-    const visible = coveredByKnit(worn.top, worn.mid) ? items.filter((item) => item.category !== "top") : items;
+    const visible = coveredByKnit(worn.top, worn.mid) ? items.filter((item) => slotFor(item) !== "top") : items;
     const pairs = visible.flatMap((item, i) => visible.slice(i + 1).map((other) => pair(item, other)));
+    if (isShirtLayer(worn.mid) && !isBaseShirt(worn.top)) {
+      return { title: "Shirt darunter wählen", body: "Wähle zu „" + worn.mid.name + "“ ein T-Shirt, Top oder Longsleeve als Basis." };
+    }
     const fitConcern = pairs.find((entry) => entry.fitConcern);
     if (fitConcern) return { title: "Passform prüfen", body: fitConcern.reason };
     const repair = items.find((item) => item.condition === "repair");
     if (repair) return { title: "Zustand prüfen", body: "Bei „" + repair.name + "“ ist eine Reparatur vermerkt." };
     const material = materialLayer(worn.top, worn.mid);
     if (material) return { title: "Stoffe schichten", body: material.reason };
-    if (worn.belt && (worn.bottom || worn.dress) && worn.mid) {
+    if (worn.belt && (worn.bottom || worn.dress) && worn.mid && !opensOverShirt(worn.mid)) {
       return isCardigan(worn.mid.cut)
         ? { title: "Gürtel unter dem Cardigan", body: "Der geschlossene Cardigan bedeckt Gürtel und Schnalle." }
         : { title: "Gürtel unter dem Pullover", body: "Der Pullover bedeckt Gürtel und Schnalle. Ohne Pullover sitzt der Gürtel sichtbar am Bund." };
@@ -568,11 +636,12 @@ const Wardrobe = (() => {
       .filter((look) => keys.some((key) => look.pieces[key]));
   }
 
-  function moveItemReferences(profile, item, category) {
+  function moveItemReferences(profile, item, slot) {
+    const previous = slotFor(item);
     const move = (pieces) => {
-      if (pieces[item.category] !== item.id) return pieces;
-      const rest = withPiece(pieces, item.category, null);
-      return occupied(rest, category) ? rest : withPiece(rest, category, item.id);
+      if (pieces[previous] !== item.id) return pieces;
+      const rest = withPiece(pieces, previous, null);
+      return occupied(rest, slot) ? rest : withPiece(rest, slot, item.id);
     };
     profile.pieces = move(profile.pieces);
     profile.looks = profile.looks.map((look) => ({ ...look, pieces: move(look.pieces) }));
@@ -587,7 +656,7 @@ const Wardrobe = (() => {
     function option(key, excluded) {
       let best;
       for (const item of profile.items) {
-        if (item.category !== key || item.id === excluded) continue;
+        if (slotFor(item) !== key || item.id === excluded || (isShirtLayer(item) && !isBaseShirt(clothes.top))) continue;
         const match = rate(item, clothes, profile.targetStyles, weather);
         if (match.compatible && (!best || match.score > best.score)) best = { item, score: match.score };
       }
@@ -596,7 +665,7 @@ const Wardrobe = (() => {
 
     let added = 0;
     if (!clothes.dress && !clothes.top && !clothes.bottom && !clothes.mid &&
-      !profile.items.some((item) => item.category === "top" || item.category === "mid")) {
+      !profile.items.some((item) => slotFor(item) === "top" || slotFor(item) === "mid")) {
       const dress = option("dress");
       if (dress) {
         clothes.dress = dress;
@@ -628,6 +697,8 @@ const Wardrobe = (() => {
 
   return { slots, keys, mainKeys, accessoryKeys, styles, occasions, dressCodes, figures, colors, haircuts, measurements, fits, patterns, validHex, validMeasure,
     fibers, garmentConditions, validComposition, compositionText, parseValue, valueText, validValue, conditionScore,
+    isShirtLayer, opensOverShirt, isBaseShirt, slotFor, garmentMeasurements, garmentMeasureKeys, garmentMeasureName, garmentMeasureFactor, validGarmentMeasure,
+    validMaterialRules, excludedByMaterial, exclusionIds,
     baseAvatar, itemColor, validStyles, styleNames, sleeves, sleeveChoices, isCardigan, defaults, validated, outfit, piecesOf, withPiece,
     occupied, emptyPieces, newId,
     nameValue, parseDecimal, searchFor, rate, outfitTip, removeItemReferences, moveItemReferences, completeOutfit,

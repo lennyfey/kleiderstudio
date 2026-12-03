@@ -42,7 +42,8 @@
     ban: "M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0ZM6 6l12 12",
     device: "M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm3 17h2",
     cloud: "M7 18a4.5 4.5 0 1 1-.55-8.96A5.5 5.5 0 0 1 17 9.5a4.25 4.25 0 0 1 0 8.5H7Zm-3-14v2m-2 0 2 2m5-5-1 2",
-    close: "m6 6 12 12M18 6 6 18"
+    close: "m6 6 12 12M18 6 6 18",
+    arrow: "M5 12h14m-5-5 5 5-5 5"
   };
   const icon = (name) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + paths[name] + '"/></svg>';
   const esc = (value) => String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -52,9 +53,11 @@
   const countLabel = (count, single, many) => count + " " + (count === 1 ? single : many);
   const categoryNames = Object.fromEntries(W.keys.map((key) => [key, W.slots[key].name]));
   const studioCategories = Object.fromEntries(W.mainKeys.map((key) => [key, W.slots[key]]));
+  studioCategories.mid = { ...studioCategories.mid, name: "Schichten" };
   studioCategories.accessories = { name: "Accessoires", icon: "bag" };
   const colorNames = Object.fromEntries(Object.entries(W.colors).map(([key, value]) => [key, value.name]));
   const dateLabel = new Intl.DateTimeFormat("de", { dateStyle: "short" });
+  const measurementText = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 8, useGrouping: false });
 
   let state = W.defaults();
   let lastRaw = null;
@@ -66,6 +69,7 @@
   let toastTimer;
   let editor;
   let editorOrigin;
+  let catalogItemToOpen;
   let editorBusy = false;
   let installPrompt;
   let updateRegistration;
@@ -85,6 +89,7 @@
   let offlineText = location.protocol === "file:" ? "Die lokalen App-Dateien lassen sich offline öffnen." : "Offline-Speicher wird vorbereitet.";
   const current = (data = state) => data.profiles.find((profile) => profile.id === data.active);
   const group = (key) => W.accessoryKeys.includes(key) ? "accessories" : key;
+  const pieceLabel = (item) => W.isShirtLayer(item) ? "Schicht über dem Shirt" : W.slots[item.category].short;
   const itemsWithPhotos = (data) => data.profiles.flatMap((profile) => profile.items.filter((item) => item.photo));
   const announce = (message) => {
     clearTimeout(toastTimer);
@@ -250,10 +255,11 @@
     const fixed = new Set(profile.plan.fixed);
     const slotMarkup = (key) => {
       const locked = fixed.has(worn[key]?.id);
-      const label = worn[key] ? worn[key].name + " ausziehen" + (locked ? " (für Vorschläge fixiert)" : "") : W.slots[key].short + " auswählen";
+      const short = key === "mid" ? "Schicht" : W.slots[key].short;
+      const label = worn[key] ? worn[key].name + " ausziehen" + (locked ? " (für Vorschläge fixiert)" : "") : short + " auswählen";
       return '<button type="button" class="slot' + (worn[key] ? " filled" : "") +
         '" data-action="slot" data-id="' + key + '" aria-label="' + esc(label) + '" title="' + esc(label) + '">' +
-        icon(locked ? "lock" : worn[key] ? "check" : W.slots[key].icon) + W.slots[key].short + "</button>";
+        icon(locked ? "lock" : worn[key] ? "check" : W.slots[key].icon) + short + "</button>";
     };
     $("outfit-slots").innerHTML = W.mainKeys.map(slotMarkup).join("");
     $("accessory-slots").hidden = category !== "accessories";
@@ -276,8 +282,10 @@
     $("fix-pieces").hidden = !W.mainKeys.some((key) => worn[key]);
     $("fixed-label").textContent = fixed.size ? countLabel(fixed.size, "Teil fixiert", "Teile fixiert") : "Teile fixieren";
     $("exclude-pieces").hidden = profile.items.length === 0;
-    $("excluded-label").textContent = profile.plan.excluded.length
-      ? countLabel(profile.plan.excluded.length, "Teil ausgeschlossen", "Teile ausgeschlossen") : "Teile ausschließen";
+    const exclusions = profile.plan.excluded.length + profile.plan.excludedMaterials.length;
+    $("excluded-label").textContent = profile.plan.excludedMaterials.length
+      ? countLabel(exclusions, "Ausschluss", "Ausschlüsse")
+      : exclusions ? countLabel(exclusions, "Teil ausgeschlossen", "Teile ausgeschlossen") : "Teile ausschließen";
     $("weather-tip").hidden = !weather;
     $("weather-advice").textContent = Weather.advice(profile.weather, worn);
     $("undo-outfit").hidden = !outfitUndo.has(profile.id);
@@ -296,11 +304,11 @@
   }
 
   function renderStudioItems(profile, worn = W.outfit(profile)) {
-    const items = profile.items.filter((item) => group(item.category) === category);
+    const items = profile.items.filter((item) => group(item.category) === category || (category === "mid" && W.isShirtLayer(item)));
     const query = $("studio-search").value.trim();
-    const excluded = new Set(profile.plan.excluded);
+    const excluded = W.exclusionIds(profile);
     const candidates = items.filter(W.searchFor(query)).map((item) => ({
-      item, match: W.rate(item, worn, profile.targetStyles, profile.weather), chosen: item.id === profile.pieces[item.category]
+      item, match: W.rate(item, worn, profile.targetStyles, profile.weather), chosen: item.id === profile.pieces[W.slotFor(item)]
     }));
     const visible = candidates.filter(({ match, chosen }) => !profile.matchOnly || match.compatible || chosen);
     if (category !== "accessories") visible.sort((a, b) => b.match.score - a.match.score);
@@ -339,7 +347,8 @@
     const color = W.itemColor(item);
     const accent = item.pattern !== "solid" ? swatch(item.accent) : "";
     const sole = item.soleColor ? swatch(item.soleColor) : "";
-    const details = [color.name, item.pattern !== "solid" ? W.patterns[item.pattern] : "", W.styleNames(item.styles)].filter(Boolean);
+    const details = [color.name, item.pattern !== "solid" ? W.patterns[item.pattern] : "", W.styleNames(item.styles),
+      W.isShirtLayer(item) ? "Über dem Shirt" : ""].filter(Boolean);
     return '<span class="garment-copy"><strong class="garment-name">' + esc(item.name) +
       '</strong><span class="garment-info">' + swatch(color.hex) + accent + sole + "<span>" +
       esc(details.join(" · ")) + "</span></span></span>";
@@ -504,11 +513,24 @@
       if (link.dataset.pageLink === page) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     });
+    const requested = page === "schrank" ? catalogItemToOpen : null;
+    catalogItemToOpen = undefined;
+    const selected = requested?.profile === current().id ? current().items.find((item) => item.id === requested.id) : null;
+    if (selected) {
+      $("catalog-search").value = "";
+      $("catalog-category").value = "all";
+      $("catalog-favorites").setAttribute("aria-pressed", "false");
+    }
     render();
     if (previous && previous !== page) {
       window.scrollTo(0, 0);
       focusHeading("title-" + page);
     }
+    if (selected) {
+      const trigger = focusAction("edit-item", selected.id)();
+      trigger?.scrollIntoView({ block: "center", behavior: "instant" });
+      itemEditor(selected);
+    } else if (requested) announce("Dieses Kleidungsstück ist im Schrank nicht mehr verfügbar.");
   }
 
   function focusHeading(id, scroll = false) {
@@ -608,16 +630,18 @@
       styles: form.getAll("styles"),
       warmth: form.get("warmth"),
       protection: form.get("protection"),
+      layerOverShirt: category === "top" && form.has("layerOverShirt"),
       ...(soleColor ? { soleColor } : {}),
       ...(sleeve ? { sleeve } : {})
     };
   }
 
-  function materialRow({ fiber = "", percent = "" } = {}) {
+  function materialRow({ fiber = "", percent = "" } = {}, threshold = false) {
     return '<div class="material-row">' +
       field("Faser", select("fiber", { "": "Faser wählen", ...W.fibers }, fiber)) +
-      field("Anteil (%)", decimalInput("percent", String(percent).replace(".", ","))) +
-      '<button class="icon-button" type="button" data-remove-fiber aria-label="Faserzeile entfernen">' + icon("close") + "</button></div>";
+      field(threshold ? "Ab (%)" : "Anteil (%)", decimalInput("percent", String(percent).replace(".", ","))) +
+      '<button class="icon-button" type="button" data-remove-fiber aria-label="' +
+      (threshold ? "Materialausschluss entfernen" : "Faserzeile entfernen") + '">' + icon("close") + "</button></div>";
   }
 
   function materialFields(item) {
@@ -626,33 +650,26 @@
     return '<details class="editor-weather material-details" id="material-details"' +
       (composition.length || amount || (item?.condition && item.condition !== "unknown") ? " open" : "") +
       '><summary>Material, Zustand und Wert</summary><div class="material-details-body"><fieldset class="composition-fields">' +
-      '<legend>Stoffzusammensetzung</legend><div id="material-rows">' + composition.map(materialRow).join("") + "</div>" +
+      '<legend>Stoffzusammensetzung</legend><div id="material-rows">' + composition.map((part) => materialRow(part)).join("") + "</div>" +
       '<div class="material-actions"><button type="button" class="button" id="add-fiber">' + icon("plus") + "Faser hinzufügen</button>" +
       '<output id="fiber-total"></output></div></fieldset><div class="fields-pair">' +
       field("Zustand", select("condition", W.garmentConditions, item?.condition || "unknown")) +
       field("Wert (€)", decimalInput("value", amount, "z. B. 49,90")) + "</div></div></details>";
   }
 
-  function compositionFromForm(form) {
+  function fiberRowsFromForm(form) {
     const percentages = form.getAll("percent");
     return form.getAll("fiber").map((fiber, index) => ({ fiber, percent: W.parseDecimal(percentages[index]) }));
   }
 
-  function watchMaterialFields() {
-    const rows = $("material-rows");
-    const add = $("add-fiber");
+  function watchFiberRows(rows, add, newRow, onUpdate) {
     const limit = Object.keys(W.fibers).length;
-    const total = () => [...rows.querySelectorAll('input[name="percent"]')].reduce((sum, input) => {
-      const percent = W.parseDecimal(input.value);
-      return sum + (Number.isFinite(percent) ? Math.round(percent * 100) : 0);
-    }, 0) / 100;
     const refresh = () => {
       add.disabled = rows.childElementCount >= limit;
-      $("fiber-total").textContent = rows.childElementCount ? String(total()).replace(".", ",") + " von 100 %" : "";
+      onUpdate?.();
     };
     add.addEventListener("click", () => {
-      const remaining = Math.round((100 - total()) * 100) / 100;
-      rows.insertAdjacentHTML("beforeend", materialRow({ percent: remaining > 0 ? remaining : "" }));
+      rows.insertAdjacentHTML("beforeend", newRow());
       refresh();
       rows.lastElementChild.querySelector("select").focus();
     });
@@ -664,7 +681,58 @@
       add.focus();
     });
     rows.addEventListener("input", refresh);
+    rows.addEventListener("change", refresh);
     refresh();
+  }
+
+  function watchMaterialFields() {
+    const rows = $("material-rows");
+    const total = () => [...rows.querySelectorAll('input[name="percent"]')].reduce((sum, input) => {
+      const percent = W.parseDecimal(input.value);
+      return sum + (Number.isFinite(percent) ? Math.round(percent * 100) : 0);
+    }, 0) / 100;
+    watchFiberRows(rows, $("add-fiber"), () => {
+      const remaining = Math.round((100 - total()) * 100) / 100;
+      return materialRow({ percent: remaining > 0 ? remaining : "" });
+    }, () => {
+      $("fiber-total").textContent = rows.childElementCount ? measurementText.format(total()) + " von 100 %" : "";
+    });
+  }
+
+  function garmentMeasureFields(item) {
+    const dimensions = item?.dimensions || {};
+    const fields = Object.keys(W.garmentMeasurements).map((key) =>
+      '<label class="field" data-garment-measure="' + key + '"><span>' + W.garmentMeasureName(key, "around") + " (cm)</span>" +
+      decimalInput("dimension-" + key, dimensions[key] !== undefined ? measurementText.format(dimensions[key]) : "") + "</label>").join("");
+    return '<details class="editor-weather wardrobe-measures" id="wardrobe-measures"' +
+      (Object.keys(dimensions).length ? " open" : "") + '><summary>Kleidungsmaße</summary><div class="material-details-body">' +
+      '<div id="garment-measure-mode">' + field("Gemessen als", select("measure-mode", {
+        around: "Umfang (ganze Runde)", flat: "Breite (flach gemessen)"
+      }, "around")) + '</div><div class="measure-fields">' + fields + "</div></div></details>";
+  }
+
+  function watchGarmentMeasures(form) {
+    const rows = [...$("wardrobe-measures").querySelectorAll("[data-garment-measure]")];
+    const mode = form.elements["measure-mode"];
+    let previous = mode.value;
+    const show = () => {
+      const keys = W.garmentMeasureKeys(form.elements.category.value);
+      $("wardrobe-measures").hidden = !keys.length;
+      $("garment-measure-mode").hidden = !keys.some((key) => W.garmentMeasurements[key].flat);
+      for (const row of rows) {
+        const key = row.dataset.garmentMeasure;
+        const input = row.querySelector("input");
+        input.disabled = row.hidden = !keys.includes(key);
+        const oldFactor = W.garmentMeasureFactor(key, previous);
+        const factor = W.garmentMeasureFactor(key, mode.value);
+        const value = W.parseDecimal(input.value);
+        if (oldFactor !== factor && Number.isFinite(value)) input.value = measurementText.format(value * oldFactor / factor);
+        row.querySelector("span").textContent = W.garmentMeasureName(key, mode.value) + " (cm)";
+      }
+      previous = mode.value;
+    };
+    mode.addEventListener("change", show);
+    return show;
   }
 
   const photoPicker = '<input type="file" id="garment-file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" hidden>';
@@ -757,6 +825,8 @@
       fields: (photoResult ? photoReview(photoResult) + name : drawnPreview) + '<div class="fields-pair">' +
         field("Kategorie", select("category", categoryNames, initialCategory)) +
         field("Schnitt", select("cut", W.slots[initialCategory].cuts, seed?.cut || "", cutPrompt)) + "</div>" +
+        '<label id="shirt-layer-field" class="photo-keep" hidden><input type="checkbox" name="layerOverShirt"' +
+        (W.isShirtLayer(seed) ? " checked" : "") + '><span>Über einem Shirt tragen</span></label>' +
         '<div id="sleeve-field" hidden>' + field("Ärmel", select("sleeve", W.sleeves, seed?.sleeve)) + "</div>" +
         (photoResult ? "" : fitAndStyle) + '<div class="fields-pair">' +
         field("Grundfarbe", select("color", editorColors, seed?.customColor ? "custom" : seed?.color || (photoResult ? "" : "black"),
@@ -771,7 +841,7 @@
         (photoResult
           ? '<details class="editor-weather"><summary>Passform, Stil und Wetter</summary>' + fitAndStyle + weatherFields + "</details>"
           : '<details class="editor-weather"><summary>Wärme und Wetterschutz</summary>' + weatherFields + "</details>") +
-        materialFields(seed) + photoOption +
+        materialFields(seed) + garmentMeasureFields(seed) + photoOption +
         (item ? '<p id="category-change-note" class="filter-note" role="status" hidden></p>' : ""),
       async run(form) {
         const values = garmentFromForm(form);
@@ -784,7 +854,7 @@
           (values.soleColor && !W.validHex(values.soleColor)) || colorName.length > 30) {
           return "Prüfe Kategorie, Schnitt, Farbe, Muster und Stil.";
         }
-        const composition = compositionFromForm(form);
+        const composition = fiberRowsFromForm(form);
         const valueCents = W.parseValue(form.get("value"));
         const condition = form.get("condition");
         const validComposition = W.validComposition(composition);
@@ -793,6 +863,20 @@
           return !validComposition
             ? "Wähle jede Faser einmal und gib Anteile an, die zusammen 100 % ergeben."
             : "Gib einen Euro-Betrag ab 0 mit höchstens zwei Nachkommastellen ein.";
+        }
+        const dimensions = {};
+        const measureMode = form.get("measure-mode");
+        for (const part of W.garmentMeasureKeys(key)) {
+          const value = W.parseDecimal(form.get("dimension-" + part) ?? "");
+          if (value === null) continue;
+          const factor = W.garmentMeasureFactor(part, measureMode);
+          if (!W.validGarmentMeasure(part, value * factor)) {
+            $("wardrobe-measures").open = true;
+            const range = W.garmentMeasurements[part];
+            return "Gib für „" + W.garmentMeasureName(part, measureMode) + "“ " +
+              measurementText.format(range.min / factor) + " bis " + measurementText.format(range.max / factor) + " cm ein.";
+          }
+          dimensions[part] = value * factor;
         }
         if (!item && current().items.length >= W.MAX_ITEMS) return "Dieser Kleiderschrank enthält bereits 300 Teile.";
         const keep = form.has("keepPhoto");
@@ -813,19 +897,19 @@
           const existing = item && profile.items.find((entry) => entry.id === item.id);
           if (item && !existing) throw new Error("Das Kleidungsstück wurde entfernt.");
           if (!item && profile.items.length >= W.MAX_ITEMS) throw new Error("Dieser Kleiderschrank enthält bereits 300 Teile.");
-          const saved = { id: item?.id || W.newId(), ...values, composition, valueCents, condition,
+          const saved = { id: item?.id || W.newId(), ...values, composition, valueCents, condition, dimensions,
             demo: false, favorite: existing?.favorite ?? false,
             addedAt: existing ? existing.addedAt : Date.now() };
           if (photoId) saved.photo = photoId;
           if (item) {
-            if (existing.category !== key) W.moveItemReferences(profile, existing, key);
+            if (W.slotFor(existing) !== W.slotFor(saved)) W.moveItemReferences(profile, existing, W.slotFor(saved));
             profile.items = profile.items.map((existing) => existing.id === item.id ? saved : existing);
           } else {
             profile.items.push(saved);
           }
         }, { photos: photoId && photoSource ? [[photoId, photoSource]] : [] });
         if (error) return error;
-        if (item && item.category !== key) outfitUndo.delete(current().id);
+        if (item && W.slotFor(item) !== W.slotFor(values)) outfitUndo.delete(current().id);
         if (page === "studio") {
           category = group(key);
           if (!W.searchFor($("studio-search").value)(values)) $("studio-search").value = "";
@@ -842,6 +926,7 @@
     });
     const form = $("editor-form");
     watchMaterialFields();
+    const showGarmentMeasures = watchGarmentMeasures(form);
     if (photoResult) watchPhoto();
     const categoryInput = form.elements.category;
     const cutInput = form.elements.cut;
@@ -862,20 +947,23 @@
         previousSleeves = sleeveKeys;
       }
       $("sleeve-field").hidden = !sleeves;
+      $("shirt-layer-field").hidden = categoryInput.value !== "top";
+      showGarmentMeasures();
       $("custom-colour-fields").hidden = form.elements.color.value !== "custom";
       $("accent-fields").hidden = form.elements.pattern.value === "solid";
       $("shoe-fields").hidden = categoryInput.value !== "shoes";
       $("custom-sole").hidden = form.elements.sole.value !== "custom";
       if (item) {
-        const next = categoryInput.value;
+        const next = W.slotFor({ category: categoryInput.value, layerOverShirt: form.elements.layerOverShirt.checked });
+        const previous = W.slotFor(item);
         const profile = current();
         const affected = [profile.pieces, ...profile.looks.map((look) => look.pieces)]
-          .filter((pieces) => pieces[item.category] === item.id);
-        const conflicts = next === item.category ? 0 : affected.filter((pieces) => W.occupied(W.withPiece(pieces, item.category, null), next)).length;
-        showText("category-change-note", next !== item.category && affected.length
+          .filter((pieces) => pieces[previous] === item.id);
+        const conflicts = next === previous ? 0 : affected.filter((pieces) => W.occupied(W.withPiece(pieces, previous, null), next)).length;
+        showText("category-change-note", next !== previous && affected.length
           ? (conflicts ? "In " + countLabel(conflicts, "Kombination ist", "Kombinationen ist") +
-            " die neue Kategorie belegt. Dort wird dieses Teil ausgezogen." :
-            "Das Teil zieht in deinen vorhandenen Kombinationen mit in die neue Kategorie.")
+            " der neue Platz belegt. Dort wird dieses Teil ausgezogen." :
+            "Das Teil wechselt auch in deinen gespeicherten Looks auf den neuen Platz.")
           : "");
       }
       if (!photoResult) AtelierArt.thumbnail($("garment-preview"), garmentFromForm(new FormData(form)));
@@ -1095,10 +1183,12 @@
     const count = countLabel(clothes.length, "Teil", "Teile");
     const items = clothes.map((item) => {
       const color = W.itemColor(item);
-      return '<li>' + garmentArt(item) + '<div class="summary-piece"><small>' + W.slots[item.category].short +
+      return '<li><button type="button" class="summary-item" data-action="inspect-item" data-id="' + item.id +
+        '" aria-label="' + esc("Im Schrank ansehen: " + item.name) + '" title="Im Schrank ansehen">' +
+        garmentArt(item) + '<span class="summary-piece"><small>' + pieceLabel(item) +
         '</small><strong>' + esc(item.name) + '</strong><span class="summary-color">' + swatch(color.hex) +
         (item.pattern !== "solid" ? swatch(item.accent) : "") + (item.soleColor ? swatch(item.soleColor) : "") +
-        esc(color.name) + (item.pattern !== "solid" ? " · " + W.patterns[item.pattern] : "") + "</span></div></li>";
+        esc(color.name) + (item.pattern !== "solid" ? " · " + W.patterns[item.pattern] : "") + '</span></span>' + icon("arrow") + "</button></li>";
     }).join("");
     openEditor({
       title: "Dein fertiger Look", summary: true, submit: null,
@@ -1113,13 +1203,17 @@
     const worn = W.outfit(profile);
     const pieces = W.mainKeys.map((key) => worn[key]).filter(Boolean);
     if (!pieces.length) return;
-    const choices = pieces.map((item, index) =>
-      '<label class="fix-choice"><input type="checkbox" name="fixed" value="' + item.id + '"' +
-      (index === 0 ? " data-first" : "") + (profile.plan.fixed.includes(item.id) ? " checked" : "") +
-      '><span><small>' + W.slots[item.category].short + "</small><strong>" + esc(item.name) + "</strong></span></label>").join("");
+    const first = pieces.find((item) => !W.excludedByMaterial(item, profile.plan.excludedMaterials));
+    const choices = pieces.map((item) => {
+      const blocked = W.excludedByMaterial(item, profile.plan.excludedMaterials);
+      return '<label class="fix-choice"><input type="checkbox" name="fixed" value="' + item.id + '"' +
+        (first === item ? " data-first" : "") + (profile.plan.fixed.includes(item.id) ? " checked" : "") + (blocked ? " disabled" : "") +
+        '><span><small>' + pieceLabel(item) + (blocked ? " · Materialausschluss" : "") +
+        "</small><strong>" + esc(item.name) + "</strong></span></label>";
+    }).join("");
     openEditor({
       title: "Teile fixieren", submit: "Übernehmen",
-      fields: "<p>Fixierte Teile bleiben beim nächsten Vorschlag angezogen. Fixieren hebt einen Ausschluss auf.</p>" +
+      fields: "<p>Fixierte Teile bleiben beim nächsten Vorschlag angezogen. Fixieren hebt einen Einzelausschluss auf. Materialausschlüsse haben Vorrang.</p>" +
         '<div class="fix-list">' + choices + "</div>",
       async run(form) {
         const error = await commit((draft) => {
@@ -1141,17 +1235,28 @@
   function excludePieces(profile) {
     const excluded = new Set(profile.plan.excluded);
     const fixed = new Set(profile.plan.fixed);
+    const rules = profile.plan.excludedMaterials;
     openEditor({
       title: "Teile ausschließen", submit: "Übernehmen", keepPosition: true,
       fields: '<p>Markierte Teile werden bei Look-Vorschlägen übersprungen. Ein Ausschluss hebt eine Fixierung auf.</p>' +
+        '<details class="editor-weather wardrobe-measures" id="material-exclusions"' + (rules.length ? " open" : "") +
+        '><summary>Nach Material</summary><div class="material-details-body"><p>Ein Teil wird ab dem gewählten Faseranteil übersprungen. Polyester umfasst auch recyceltes Polyester.</p>' +
+        '<div id="rule-rows">' + rules.map((rule) => materialRow(rule, true)).join("") +
+        '</div><div><button class="button" type="button" id="add-rule">' + icon("plus") + "Materialausschluss hinzufügen</button></div></div></details>" +
         '<label class="search"><span>' + icon("search") +
         '</span><input id="exclude-search" type="search" maxlength="100" placeholder="Teile suchen …" aria-label="Teile suchen"></label>' +
         '<p id="exclude-count" class="selection-count" role="status"></p><div id="exclude-list" class="fix-list exclude-list"></div>',
-      async run() {
+      async run(form) {
+        const materialRules = fiberRowsFromForm(form);
+        if (!W.validMaterialRules(materialRules)) {
+          $("material-exclusions").open = true;
+          return "Wähle jede Faser einmal und gib einen Mindestanteil von 0,01 bis 100 % an.";
+        }
         const error = await commit((draft) => {
           const owner = current(draft);
           if (owner.id !== profile.id) throw new Error("Öffne die Auswahl erneut für das gewünschte Profil.");
           owner.plan.excluded = [...excluded];
+          owner.plan.excludedMaterials = materialRules;
           owner.plan.fixed = owner.plan.fixed.filter((id) => !excluded.has(id));
         });
         if (!error) {
@@ -1165,12 +1270,15 @@
     const search = $("exclude-search");
     const list = $("exclude-list");
     const updateCount = () => {
-      $("exclude-count").textContent = countLabel(excluded.size, "Teil ausgeschlossen", "Teile ausgeschlossen");
+      const rules = fiberRowsFromForm(new FormData($("editor-form")));
+      const activeRules = W.validMaterialRules(rules) ? rules : [];
+      const count = profile.items.filter((item) => excluded.has(item.id) || W.excludedByMaterial(item, activeRules)).length;
+      $("exclude-count").textContent = countLabel(count, "Teil ausgeschlossen", "Teile ausgeschlossen");
     };
     const showChoices = () => {
       const items = profile.items.filter(W.searchFor(search.value));
       list.innerHTML = items.map((item) => '<label class="fix-choice"><input type="checkbox" value="' + item.id + '"' +
-        (excluded.has(item.id) ? " checked" : "") + '><span><small>' + W.slots[item.category].short +
+        (excluded.has(item.id) ? " checked" : "") + '><span><small>' + pieceLabel(item) +
         (fixed.has(item.id) && !excluded.has(item.id) ? " · Fixiert" : "") + "</small><strong>" + esc(item.name) +
         "</strong></span></label>").join("") || '<p class="filter-note">Keine Teile gefunden.</p>';
     };
@@ -1181,8 +1289,8 @@
       updateCount();
     });
     search.addEventListener("input", showChoices);
+    watchFiberRows($("rule-rows"), $("add-rule"), () => materialRow({ percent: 100 }, true), updateCount);
     showChoices();
-    updateCount();
   }
 
   function lookEditor(look) {
@@ -1192,9 +1300,9 @@
     const nameField = field("Name des Looks", input("name", look?.name ?? suggestedName, 48));
     const readPieces = (form) => Object.fromEntries(W.keys.map((key) => [key, form.get("piece-" + key) || null]));
     const choices = look ? W.keys.map((key) => {
-      const options = Object.fromEntries(profile.items.filter((item) => item.category === key).map((item) => [item.id, item.name]));
+      const options = Object.fromEntries(profile.items.filter((item) => W.slotFor(item) === key).map((item) => [item.id, item.name]));
       return Object.keys(options).length
-        ? field(W.slots[key].short, select("piece-" + key, { "": "Kein Teil", ...options }, look.pieces[key] ?? ""))
+        ? field(key === "mid" ? "Schicht" : W.slots[key].short, select("piece-" + key, { "": "Kein Teil", ...options }, look.pieces[key] ?? ""))
         : "";
     }).join("") : "";
     openEditor({
@@ -1254,7 +1362,7 @@
     if (!result) {
       const message = profile.plan.fixed.length
         ? "Mit den fixierten Teilen gibt es gerade keine weitere passende Kombination."
-        : profile.plan.excluded.length ? "Mit deinen Ausschlüssen gibt es gerade keine weitere passende Kombination."
+        : profile.plan.excluded.length || profile.plan.excludedMaterials.length ? "Mit deinen Ausschlüssen gibt es gerade keine weitere passende Kombination."
           : "Für diese Auswahl gibt es gerade keine weitere passende Kombination.";
       suggestionNotes.set(profile.id, message);
       showText("look-feedback", message);
@@ -1574,6 +1682,11 @@
     const origin = editorOrigin;
     editor = null;
     editorOrigin = null;
+    if (catalogItemToOpen) {
+      if (page === "schrank") navigate();
+      else location.hash = "schrank";
+      return;
+    }
     if (origin?.page !== page) return;
     const opener = origin.opener?.isConnected ? origin.opener
       : origin.action && origin.id ? focusAction(origin.action, origin.id)() : null;
@@ -1668,9 +1781,25 @@
         renderCatalog();
         break;
       case "wear": {
-        const removing = profile.pieces[item.category] === id;
-        await setOutfit(W.withPiece(profile.pieces, item.category, removing ? null : id),
-          item.name + (removing ? " ausgezogen." : " angezogen."), focusAction(action, id));
+        if (!item) break;
+        const slot = W.slotFor(item);
+        const removing = profile.pieces[slot] === id;
+        let pieces = W.withPiece(profile.pieces, slot, removing ? null : id);
+        let message = item.name + (removing ? " ausgezogen." : " angezogen.");
+        if (!removing && W.isShirtLayer(item)) {
+          const worn = W.outfit(profile, pieces);
+          if (!W.isBaseShirt(worn.top)) {
+            const excluded = W.exclusionIds(profile);
+            const shirts = profile.items.filter((candidate) => W.isBaseShirt(candidate) && !excluded.has(candidate.id))
+              .map((candidate) => ({ candidate, score: W.rate(candidate, worn, profile.targetStyles, profile.weather).score }))
+              .sort((a, b) => b.score - a.score);
+            if (shirts.length) {
+              pieces = W.withPiece(pieces, "top", shirts[0].candidate.id);
+              message = item.name + " über " + shirts[0].candidate.name + " angezogen.";
+            }
+          }
+        }
+        await setOutfit(pieces, message, focusAction(action, id));
         break;
       }
       case "slot":
@@ -1694,6 +1823,12 @@
       }
       case "suggest": await suggest(); break;
       case "review-look": reviewLook(profile); break;
+      case "inspect-item":
+        if (item && dialog.open) {
+          catalogItemToOpen = { profile: profile.id, id: item.id };
+          dialog.close();
+        }
+        break;
       case "fix-pieces": fixPieces(profile); break;
       case "exclude-pieces": excludePieces(profile); break;
       case "new-item": itemEditor(); break;
@@ -1749,7 +1884,10 @@
         suggestionNotes.delete(profile.id);
         if (!editorBusy && await update((draft) => { current(draft).weather = Weather.empty(); }, "Wetter für Vorschläge entfernt.")) dialog.close();
         break;
-      case "save-fitting": itemEditor(null, FittingRoom.garment()); break;
+      case "save-fitting":
+        if (FittingRoom.hasInvalidMeasures()) announce("Prüfe die Maße in der Anprobe, bevor du das Teil übernimmst.");
+        else itemEditor(null, FittingRoom.garment());
+        break;
       case "show-fitting":
         focusHeading("fit-preview-title", true);
         break;

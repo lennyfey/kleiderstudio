@@ -59,7 +59,8 @@ const Weather = (() => {
   function assess(item, weather, context) {
     const outlook = context === undefined ? conditions(weather) : context;
     if (!outlook) return { score: 0, weak: false };
-    const { category, cut } = item;
+    const { cut } = item;
+    const category = item.category === "top" && item.layerOverShirt ? "mid" : item.category;
     const heat = manualHeat[item.warmth] ?? ((cutWarmth[cut] ?? 2) + (sleeveWarmth[item.sleeve] ?? 0));
     const { wet, heavy, windy, cold, cool, hot } = outlook;
     let score = 0;
